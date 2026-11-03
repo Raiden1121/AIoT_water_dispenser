@@ -1,0 +1,32 @@
+# Python and local tooling
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+config/control.json
+
+# Local databases, face samples/models, camera captures and calibration output
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+captures/
+
+# Editor and operating system files
+.DS_Store
+.idea/
+.vscode/
