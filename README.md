@@ -38,7 +38,7 @@
 
 ## 硬體清單與未知項目
 
-規劃清單為 Raspberry Pi 5 8GB、USB Camera、E18-D80NK、2.8 吋 SPI LCD TFT、5V USB 沉水馬達、YF-S401、水管 1 m × 3；Demo 另規劃 HC-SR04 與 PIR。這是需求清單，不代表器材已到貨或規格已核實。供電／啟動電流、感測器輸出電位、LCD 控制晶片與接腳、GPIO 配置及安全驅動都待確認。完整需求、實物證據欄與待補購項目見 [硬體實物盤點](docs/hardware.md)；接腳與訊號矩陣見 [接線盤點表](docs/wiring.md)。兩份文件目前不是施工接線圖。整體設計與任務順序見 [總實作計畫](docs/superpowers/plans/2026-11-21-aiot-water-dispenser-implementation.md) 和 [Phase 0 硬體盤點任務](docs/superpowers/plans/2026-11-21-00-foundation.md)。
+規劃清單為 Raspberry Pi 5 8GB、USB Camera、E18-D80NK、2.8 吋 SPI LCD TFT、5V USB 沉水馬達、YF-S401、水管 1 m × 3；Demo 另規劃 HC-SR04 與 PIR。這是需求清單，不代表器材已到貨或規格已核實。供電／啟動電流、感測器輸出電位、LCD 控制晶片與接腳、GPIO 配置及安全驅動都待確認。完整需求與實物證據見 [硬體實物盤點](docs/hardware.md)；接腳與訊號矩陣見 [接線盤點表](docs/wiring.md)；後續檢查順序與量測表見 [安全關卡](docs/safety-gates.md) 與 [校正程序](docs/calibration-protocol.md)。目前沒有實體安全關卡或校正通過紀錄。整體設計與任務順序見 [總實作計畫](docs/superpowers/plans/2026-11-21-aiot-water-dispenser-implementation.md) 和 [Phase 0 硬體盤點任務](docs/superpowers/plans/2026-11-21-00-foundation.md)。
 
 ## 文件與模組
 
@@ -47,6 +47,8 @@
 | [系統架構](docs/architecture.md) | 現況、程序邊界、資料流及安全控制 |
 | [硬體實物盤點](docs/hardware.md) | 最新需求清單、待確認規格與待補購項目 |
 | [接線與 GPIO 盤點](docs/wiring.md) | 未確認接線的訊號矩陣、量測欄位與衝突檢查 |
+| [安全關卡](docs/safety-gates.md) | 電氣、無水假負載及受監督帶水放行流程；目前均未實測 |
+| [校正程序](docs/calibration-protocol.md) | E18、PIR、HC-SR04、YF-S401 與停水安全餘量的量測步驟和空表 |
 | [開發路線與進度](docs/roadmap.md) | 9 個 Phase、29 個 Task 的狀態與阻塞 |
 | [總實作計畫](docs/superpowers/plans/2026-11-21-aiot-water-dispenser-implementation.md) | 現行需求、架構、硬體、資料契約與全程驗收 |
 | [人臉辨識工具](raspberry_pi/recognition/README.md) | 現有 YuNet + SFace 原型的操作與限制 |

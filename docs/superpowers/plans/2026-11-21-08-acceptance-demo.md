@@ -10,6 +10,8 @@
 
 **Spec：** [總計畫](2026-11-21-aiot-water-dispenser-implementation.md)第 9、10、12、14 節；P0-T03 安全程序；P6-T01 硬體停泵關卡及 P7 完整流程。
 
+**校正文件分工：** `docs/calibration-protocol.md` 是程序與空白表單；`docs/calibration.md` 是 P6/P8 階段取得的實際原始量測及審核紀錄。無實測資料時不得建立已通過的校正結果。
+
 ## Global Constraints
 
 - 受控辨識集至少 3 位已註冊與 3 位未註冊者，各 10 次；零錯認，已註冊者正確認出率目標至少 90%。小樣本結果不得宣稱一般場域準確率。
@@ -33,7 +35,8 @@
 | `tests/integration/test_fault_matrix.py` | Mock 下安全故障矩陣、重啟與唯一事件 |
 | `tests/recognition/test_policy.py` | 多人、Unknown、過期與誤認政策測試 |
 | `docs/acceptance.md` | 軟體／Pi／帶水分欄驗收表與每項證據位置 |
-| `docs/calibration.md` | 流量、停水線、殘留量與每次誤差原始數據 |
+| `docs/calibration-protocol.md` | 量測與判定程序（P0-T03 建立） |
+| `docs/calibration.md` | 流量、停水線、殘留量與每次誤差的實際原始數據 |
 | `docs/power-test.md` | 假負載與帶水下的硬體切斷延遲 |
 | `docs/demo.md` | 期末 Demo 腳本、設備檢查與安全復原 |
 | `README.md`、`docs/roadmap.md` | 真實最終狀態，不將未測項標完成 |

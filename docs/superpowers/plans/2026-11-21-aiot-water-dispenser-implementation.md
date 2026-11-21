@@ -107,15 +107,15 @@ flowchart LR
 | P5-T02 無頭辨識／效能 | P5-T01/P1-T03；`raspberry_pi/recognition/worker.py`、`benchmark.py`、`tests/recognition/test_worker.py`、`docs/performance.md` | PIR 喚醒辨識；結果通道留最新值；Pi 量 FPS/p95/CPU/拔相機，`python -m raspberry_pi.recognition.benchmark --camera 0 --seconds 60`。AI 慢不得阻塞控制。硬體 Pi/相機需要，Mac 可測程序。 |
 | P5-T03 自啟動 | P5-T01/P3-T03/P4-T02；`raspberry_pi/main.py`、`deploy/aiot-control.service`、`deploy/aiot-web.service`、`docs/runbook.md`、`tests/deploy/test_startup.py` | 缺設定、DB 不通及重啟先 SAFE_OFF；Pi `systemctl status aiot-control aiot-web` 及重開機驗。不可自動續抽。硬體 Pi 需要，Mac 可 Mock。 |
 | P6-T01 硬體停泵 | P0-T02/T03；`docs/wiring.md`、`docs/safety-gates.md`、`docs/power-test.md` | 依泵電流選型，以假負載驗證斷電、卡住、脈波停止、實體開關；輸出測得切斷延遲與鎖定紀錄。缺器材不得帶水。硬體必需，Mac 不可實測。 |
-| P6-T02 杯位／PIR／水位 | P6-T01/P3-T01；`raspberry_pi/control/real_sensors.py`、`tests/control/test_real_sensors.py`、`docs/calibration.md` | 核對極性／Echo 電位／斷線；固定杯架重複測水位與水柱干擾；輸出有時效 snapshot。控制測試及原始實測紀錄。回波不穩則阻止帶水。硬體必需。 |
-| P6-T03 流量 | P6-T01/P3-T01；`raspberry_pi/control/flow_meter.py`、`tests/control/test_flow_meter.py`、`docs/calibration.md` | 測脈波漏計、溢位、空轉；至少三組重複量測加獨立樣本，輸出 `pulses_per_liter`；各次誤差 ≤±10%。硬體必需，Mac 可測演算法。 |
+| P6-T02 杯位／PIR／水位 | P6-T01/P3-T01；`raspberry_pi/control/real_sensors.py`、`tests/control/test_real_sensors.py`、`docs/calibration-protocol.md`、`docs/calibration.md` | 依程序核對極性／Echo 電位／斷線；固定杯架重複測水位與水柱干擾；輸出有時效 snapshot。控制測試及 `docs/calibration.md` 原始實測紀錄。回波不穩則阻止帶水。硬體必需。 |
+| P6-T03 流量 | P6-T01/P3-T01；`raspberry_pi/control/flow_meter.py`、`tests/control/test_flow_meter.py`、`docs/calibration-protocol.md`、`docs/calibration.md` | 依程序測脈波漏計、溢位、空轉；至少三組重複量測加獨立樣本，輸出 `pulses_per_liter`；各次誤差 ≤±10%。硬體必需，Mac 可測演算法。 |
 | P6-T04 Real Pump | P6-T01/P3-T02；`raspberry_pi/control/real_pump.py`、`tests/control/test_real_pump.py`、`docs/power-test.md` | GPIO 真機後端僅受控制程序使用；健康控制迴圈送監督脈波；初始化／例外先關，假負載再帶水。`finally` 不能替代 P6-T01。硬體必需，Mac 可測假 GPIO。 |
 | P6-T05 SPI LCD | P0-T02/P3-T01；`raspberry_pi/control/lcd.py`、`tests/control/test_lcd.py`、`docs/wiring.md` | 依實際控制晶片選驅動；顯示狀態且 SPI 卡住不能阻塞停泵；Pi 驗 `/dev/spidev*` 和人工畫面。硬體必需，Mac 可測顯示模型。 |
 | P7-T01 完整流程 | P5-T03/P6-T02～T05；`raspberry_pi/main.py`、`raspberry_pi/control/service.py`、`tests/integration/test_full_flow.py` | Mock→假負載→短時帶水→完整出水；相機、身分、杯位、水位、流量、LCD、DB 一對一。整合測試及真機紀錄。硬體最終必需。 |
 | P7-T02 狀態同步 | P7-T01/P4-T03；`raspberry_pi/control/status.py`、`raspberry_pi/api/status.py`、`web/static/app.js`、`tests/integration/test_status.py` | 原子更新唯讀快照，過期顯示 offline；測控制/Web/LCD 停止及姓名隔離。硬體 Pi 最終需要，Mac Mock 可。 |
 | P7-T03 故障恢復 | P7-T01/T02；`raspberry_pi/control/recovery.py`、`raspberry_pi/api/repository.py`、`tests/integration/test_recovery.py` | 測相機、感測、DB、控制重啟與失電；故障鎖定，未完成不計統計，重啟不續抽。硬體 Pi 最終需要，Mac 可模擬。 |
 | P8-T01 自動與辨識驗收 | P7-T03；`tests/integration/test_fault_matrix.py`、`tests/recognition/test_policy.py`、`docs/acceptance.md` | `python -m unittest discover -s tests -v`；現場 3 已註冊＋3 未註冊各 10 次，受控集零錯認、已註冊正確認出目標 ≥90%。小樣本不得泛化。現場硬體需。 |
-| P8-T02 帶水安全驗收 | P8-T01/P6-T01；`docs/acceptance.md`、`docs/calibration.md`、`docs/power-test.md` | 指定杯連續 ≥10 次不溢、每次 ±10%；移杯、故障、卡住、失電、實體停泵均測切斷與無自動續抽；輸出量測／影片位置。硬體必需，Mac 不可。 |
+| P8-T02 帶水安全驗收 | P8-T01/P6-T01；`docs/acceptance.md`、`docs/calibration-protocol.md`、`docs/calibration.md`、`docs/power-test.md` | 依校正程序驗收指定杯連續 ≥10 次不溢、每次 ±10%；移杯、故障、卡住、失電、實體停泵均測切斷與無自動續抽；輸出量測／影片位置。硬體必需，Mac 不可。 |
 | P8-T03 Demo | P8-T02；`docs/demo.md`、`docs/acceptance.md`、`README.md`、`docs/roadmap.md` | 完整演練 ≥2 次，展示安全開機、PIR、辨識、出水、LCD、Web、Unknown 禁泵、實體停泵；失敗項標未完成。硬體必需。 |
 
 ### Task 檔案與驗證索引
@@ -143,16 +143,18 @@ flowchart LR
 | P5-T02 | `raspberry_pi/recognition/worker.py`、`raspberry_pi/recognition/benchmark.py`、`tests/recognition/test_worker.py`、`docs/performance.md` | `python -m unittest discover -s tests/recognition -v`；Pi 再跑 `python -m raspberry_pi.recognition.benchmark --camera 0 --seconds 60`；Pi＋USB Camera 需要／部分 |
 | P5-T03 | `raspberry_pi/main.py`、`deploy/aiot-control.service`、`deploy/aiot-web.service`、`docs/runbook.md`、`tests/deploy/test_startup.py` | `python -m unittest discover -s tests/deploy -v`；Pi 安裝後 `systemctl status aiot-control aiot-web` 及重開機檢查；Pi 需要／部分 |
 | P6-T01 | `docs/wiring.md`、`docs/safety-gates.md`、`docs/power-test.md` | 無安全通用命令；假負載電壓、電流、切斷延遲及鎖定紀錄；是／否 |
-| P6-T02 | `raspberry_pi/control/real_sensors.py`、`tests/control/test_real_sensors.py`、`docs/calibration.md` | `python -m unittest discover -s tests/control -v` 加真機原始讀值與輸入端電位紀錄；是／部分 |
-| P6-T03 | `raspberry_pi/control/flow_meter.py`、`tests/control/test_flow_meter.py`、`docs/calibration.md` | `python -m unittest discover -s tests/control -v` 加至少三組重複量測與獨立樣本；是／部分 |
+| P6-T02 | `raspberry_pi/control/real_sensors.py`、`tests/control/test_real_sensors.py`、`docs/calibration-protocol.md`、`docs/calibration.md` | `python -m unittest discover -s tests/control -v` 加真機原始讀值與輸入端電位紀錄；是／部分 |
+| P6-T03 | `raspberry_pi/control/flow_meter.py`、`tests/control/test_flow_meter.py`、`docs/calibration-protocol.md`、`docs/calibration.md` | `python -m unittest discover -s tests/control -v` 加至少三組重複量測與獨立樣本；是／部分 |
 | P6-T04 | `raspberry_pi/control/real_pump.py`、`tests/control/test_real_pump.py`、`docs/power-test.md` | `python -m unittest discover -s tests/control -v` 加假負載／短時帶水紀錄；是／部分 |
 | P6-T05 | `raspberry_pi/control/lcd.py`、`tests/control/test_lcd.py`、`docs/wiring.md` | `python -m unittest discover -s tests/control -v`；Pi 查 `/dev/spidev*` 並逐畫面驗收；是／部分 |
 | P7-T01 | `raspberry_pi/main.py`、`raspberry_pi/control/service.py`、`tests/integration/test_full_flow.py` | `python -m unittest discover -s tests/integration -v` 加真機一對一事件紀錄；最後驗收需硬體／部分 |
 | P7-T02 | `raspberry_pi/control/status.py`、`raspberry_pi/api/status.py`、`web/static/app.js`、`tests/integration/test_status.py` | `python -m unittest discover -s tests/integration -v` 加 Pi LCD／網頁狀態人工核對；最後驗收需硬體／部分 |
 | P7-T03 | `raspberry_pi/control/recovery.py`、`raspberry_pi/api/repository.py`、`tests/integration/test_recovery.py` | `python -m unittest discover -s tests/integration -v` 加真機故障矩陣；最後驗收需硬體／部分 |
 | P8-T01 | `tests/integration/test_fault_matrix.py`、`tests/recognition/test_policy.py`、`docs/acceptance.md` | `python -m unittest discover -s tests -v` 加現場辨識表；現場驗收需硬體／Mac 單元與 Mock 可 |
-| P8-T02 | `docs/acceptance.md`、`docs/calibration.md`、`docs/power-test.md` | 無安全通用命令；量杯、電氣及故障實測表；是／否 |
+| P8-T02 | `docs/acceptance.md`、`docs/calibration-protocol.md`、`docs/calibration.md`、`docs/power-test.md` | 無安全通用命令；量杯、電氣及故障實測表；是／否 |
 | P8-T03 | `docs/demo.md`、`docs/acceptance.md`、`README.md`、`docs/roadmap.md` | 依腳本現場完整演練至少兩次；是／Mac 可先撰寫腳本 |
+
+校正文件採固定分工：`docs/calibration-protocol.md` 保存程序、判定式和空白表單；P6/P8 建立的 `docs/calibration.md` 保存實際硬體批次、原始量測與審核結果。空白表單或程序完成不代表實機關卡通過。
 
 ## 9. Testing and Verification Strategy
 
