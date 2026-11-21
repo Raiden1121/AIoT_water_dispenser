@@ -43,7 +43,7 @@ python recognize_photo.py --image photos/test/A01_test.jpg --threshold 0.55
 ## 後續搬到 Raspberry Pi 5
 
 將 `data/faces_sface.sqlite3` 及本套對應辨識程式搬過去，Pi 必須使用相同的 YuNet、SFace 模型及特徵比較方式。
-**注意：這個新資料庫不是現有 LBPH 程式或任何其他既有 `app.py` 可直接讀取的格式。** 需要後續串接 Pi 的即時辨識程式。
+**注意：此資料庫使用 YuNet + SFace 特徵格式；不能假定舊版 LBPH 程式或任意 `app.py` 可直接讀取。** 現有 Pi 控制介面尚未實作；資料庫整合按 [Phase 1 人臉與身分計畫](../../docs/superpowers/plans/2026-11-21-01-identity.md) 進行，並保持既有人臉資料唯讀。
 
 ## 隱私與安全
 

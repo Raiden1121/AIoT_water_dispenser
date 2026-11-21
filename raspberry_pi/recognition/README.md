@@ -66,4 +66,4 @@ Linux 使用 OpenCV 預設攝影機 backend；Mac 使用 AVFoundation。Pi 的 U
 
 ## 與飲水控制專案的界線
 
-這是獨立的本機辨識測試程式，不會替換其他文件中規劃的辨識或控制介面，也不會提供出水身分。要把 SFace 接入 Pi 的控制程序，需另行更新系統設計、隱私與失敗處理規格，並在 Pi 上驗證攝影機、拒識和控制邊界。
+這是現有的本機辨識原型；目前仍不輸出應用程式 `user_id`，也不控制泵、GPIO、API 或網站。將 YuNet + SFace 接入控制流程的身分規則與失敗處理，已列在 [Phase 1 人臉與身分計畫](../../docs/superpowers/plans/2026-11-21-01-identity.md) 及 [系統架構](../../docs/architecture.md)；介面實作尚未開始，Pi 相機與辨識效能也尚未驗證。
