@@ -30,3 +30,5 @@ captures/
 .DS_Store
 .idea/
 .vscode/
+
+/raspberry_pi/recognition/photos/
