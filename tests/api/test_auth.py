@@ -323,7 +323,8 @@ class AuthenticationRouteTests(unittest.TestCase):
 
         self.assertNotIn("/register", paths)
         self.assertNotIn("/api/register", paths)
-        self.assertEqual(paths, {"/login", "/logout", "/api/auth/me", "/_test/admin"})
+        self.assertIn("/api/auth/me", paths)
+        self.assertNotIn("/api/pump", paths)
 
 
 if __name__ == "__main__":

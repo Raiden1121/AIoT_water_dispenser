@@ -11,7 +11,7 @@
 - `repository.py` 提供交易式 `begin_session`、`finish_session` 與 `recover_incomplete_sessions`。只有首次建立 session 的 `begin_session` 回傳 `True`；相同 UUID 與內容重送回傳 `False`，避免重試被視為新的啟泵授權。結算內容重送必須完全一致，衝突會拒絕；故障事件與 session 結算在同一交易提交。服務啟動時可將殘留 `running` 事件恢復為 `interrupted/restart`，水量維持 `NULL`。
 - `statistics.py` 提供唯讀的每日取水統計、本人歷史、管理員歷史與故障查詢。統計日採 `Asia/Taipei`，資料範圍轉為 UTC 左閉右開；只加總已完成且水量大於零的 session。歷史排序穩定，分頁大小最多 100 筆，日期區間最多 366 天；此日期限制約束查詢時間範圍，不代表資料列掃描上限。未篩選的管理員歷史／故障查詢目前沒有時間起始索引；資料量擴大前應以新 migration 補索引，不能回頭修改已套用的 v2 migration。
 
-此應用資料庫與既有人臉特徵資料庫分離。`face_person_id` 僅保存外部 `people.id` 對應值，不建立跨庫外鍵。`IdentityProvider` 每次解析都以獨立唯讀連線重新查詢綁定與 `active` 狀態，不沿用呼叫端的 SQLite 交易快照；Unknown、多人、無臉、相機錯誤、未來或過期觀測均拒絕並回傳 `user_id=None`；辨識租約長度由呼叫端設定。`open_app_db()` 會拒絕套用 app migration 至含有 `people` 與 `face_embeddings` 的既有人臉資料庫，`bind` 也拒絕相同、符號連結或硬連結的 app／face DB。資料統計查詢與 FastAPI 登入 API 已有本機測試；飲水紀錄及設備狀態 API 尚待 P4-T02。
+此應用資料庫與既有人臉特徵資料庫分離。`face_person_id` 僅保存外部 `people.id` 對應值，不建立跨庫外鍵。`IdentityProvider` 每次解析都以獨立唯讀連線重新查詢綁定與 `active` 狀態，不沿用呼叫端的 SQLite 交易快照；Unknown、多人、無臉、相機錯誤、未來或過期觀測均拒絕並回傳 `user_id=None`；辨識租約長度由呼叫端設定。`open_app_db()` 會拒絕套用 app migration 至含有 `people` 與 `face_embeddings` 的既有人臉資料庫，`bind` 也拒絕相同、符號連結或硬連結的 app／face DB。資料統計、登入與本人／管理員唯讀紀錄 API 均有本機測試；正式 app DB 尚未建立，Pi 控制程序的真實設備狀態 reader 尚未接入。
 
 ## 本機帳號管理
 
@@ -38,7 +38,7 @@ python -m raspberry_pi.api.manage_users disable --user-id 1
 
 尚未建立正式帳號或正式 app DB。執行 `bind` 前須確認 `--face-db` 指向正確的私人資料庫；本次測試僅使用暫存資料庫。
 
-出水事件與故障資料表、冪等的 begin／finish／restart repository、唯讀統計查詢及 P4-T01 登入 API 已完成。統計模組本身沒有登入授權；後續 P4-T02 路由必須只將本人查詢傳入登入者的 `user_id`，且只有管理員路由可呼叫全體歷史與故障查詢。repository 僅提供資料生命週期，不直接操作水泵；控制服務仍須負責先停泵再呼叫結算，並對資料庫錯誤鎖定出水。時間以 UTC `Z` 儲存，網站按 `Asia/Taipei` 日期統計；帳號由管理員建立。
+出水事件與故障資料表、冪等的 begin／finish／restart repository、唯讀統計查詢、登入與 P4-T02 本人／管理員紀錄 API 已完成。統計模組本身沒有登入授權；API 路由將本人查詢固定使用登入者的 `user_id`，全體歷史查詢受管理員角色保護。repository 僅提供資料生命週期，不直接操作水泵；控制服務仍須負責先停泵再呼叫結算，並對資料庫錯誤鎖定出水。時間以 UTC `Z` 儲存，網站按 `Asia/Taipei` 日期統計；帳號由管理員建立。
 
 ## 網站登入與工作階段
 
@@ -55,5 +55,20 @@ python -m raspberry_pi.api.manage_users disable --user-id 1
 python -c 'import secrets; print(secrets.token_urlsafe(48))'
 export AIOT_SESSION_SECRET='將產生的值貼在此處'
 ```
+
+## 唯讀紀錄與設備狀態 API
+
+以下 GET 路由均需要有效登入並回 `Cache-Control: no-store`；`/api/me/*` 的 user ID 一律取自 session，不接受呼叫者指定。API 每次查詢另開 SQLite `mode=ro`／`query_only=ON` 連線，不建立資料列、套用 migration 或操作 GPIO。
+
+| 路由 | 權限 | 輸入與回應 |
+| --- | --- | --- |
+| `GET /api/me/summary?day=YYYY-MM-DD` | 本人 | `day` 省略時使用 `Asia/Taipei` 今日；回傳日期、已完成且正取水量的次數與 mL。 |
+| `GET /api/me/dispenses?start=YYYY-MM-DD&end=YYYY-MM-DD&limit=50&offset=0` | 本人 | 日期範圍含首尾，最多 366 天；頁面大小 1–100，預設 50，offset 預設 0。回傳紀錄列表、limit 與 offset。額外傳入 `user_id` 不會改變查詢對象。 |
+| `GET /api/admin/dispenses?start=YYYY-MM-DD&end=YYYY-MM-DD&user_id=...&limit=50&offset=0` | 管理員 | 可查全部或以 `user_id` 篩選，日期與分頁限制同本人歷史。 |
+| `GET /api/device/status` | 已登入 | 回傳線上狀態、控制狀態、更新時間、泵命令、故障碼、目前取水量與可見的 active user ID；不回傳姓名或人臉資料。 |
+
+資料 API 對未登入回 401、一般使用者查管理員路由回 403、日期／分頁不合法回 422、SQLite 無法唯讀查詢回 503。紀錄項目只含 session ID、user ID、UTC 時間、事件狀態、脈波、取水量與停泵原因，不含密碼雜湊或人臉特徵。
+
+`create_app(status_reader=...)` 可注入 `StatusReader.read()`。讀取器回傳 `DeviceStatusSnapshot` 或相同欄位的 mapping：`boot_id`、`sequence`、`updated_monotonic`、`updated_at_utc`、`state`、`pump_commanded_on`、`fault_code`、`current_volume_ml`、`active_user_id`。讀取器須排除舊 boot 的快照；API 預設以 5 秒 TTL 檢查單調時鐘年齡，並拒絕未來時間、未知狀態、泵命令與狀態不一致或格式錯誤。未注入讀取器、讀取失敗或快照過期／無效時仍回 200，但狀態為 `offline`、泵命令為 false，並清除目前取水量與 active user ID；這只表示控制快照，不代表實際馬達電源量測。Pi／控制程序的真實 status reader 由後續整合 Task 接入。
 
 資料模型及網站介面分別見 [資料核心計畫](../../docs/superpowers/plans/2026-11-21-02-data.md) 與 [網站計畫](../../docs/superpowers/plans/2026-11-21-04-web.md)。

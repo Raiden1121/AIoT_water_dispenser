@@ -24,6 +24,11 @@ from .auth import (
     resolve_session_secret,
 )
 from .db import CURRENT_SCHEMA_VERSION, DEFAULT_APP_DB_PATH
+from .routes import (
+    DEFAULT_STATUS_MAX_AGE_SECONDS,
+    StatusReader,
+    create_api_router,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -123,8 +128,10 @@ def create_app(
     session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS,
     cookie_secure: bool = False,
     monotonic_clock: Callable[[], float] | None = None,
+    status_reader: StatusReader | None = None,
+    status_max_age_seconds: float = DEFAULT_STATUS_MAX_AGE_SECONDS,
 ) -> FastAPI:
-    """Create an API application; the signing key must come from local settings."""
+    """Create the read-only API; secrets and a status reader come from local settings."""
     database_path = Path(db_path).expanduser()
     signing_key = resolve_session_secret(session_secret)
     authenticator_options = {"session_ttl_seconds": session_ttl_seconds}
@@ -199,5 +206,14 @@ def create_app(
     ):
         response.headers["Cache-Control"] = "no-store"
         return {"user": user.public_dict()}
+
+    app.include_router(
+        create_api_router(
+            database_path,
+            status_reader=status_reader,
+            status_max_age_seconds=status_max_age_seconds,
+            monotonic_clock=monotonic_clock,
+        )
+    )
 
     return app
