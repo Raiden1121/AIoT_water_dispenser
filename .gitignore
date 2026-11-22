@@ -15,6 +15,7 @@ dist/
 .env.*
 !.env.example
 config/control.json
+/config/device.toml
 
 # Local runtime data and private biometric records (never commit real user data)
 data/

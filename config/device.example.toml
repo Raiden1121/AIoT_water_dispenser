@@ -1,0 +1,20 @@
+# Copy to config/device.toml only after completing the documented hardware
+# identification, electrical safety, and calibration gates.
+[control]
+mode = "real"
+calibration_confirmed = false
+
+# Intentionally unset: populate only with measured and reviewed values.
+# cup_stable_s = <measured seconds>
+# sensor_max_age_s = <validated sensor freshness limit in seconds>
+# level_stop_cm = <validated HC-SR04 stop distance in cm>
+# level_min_cm = <validated HC-SR04 minimum valid distance in cm>
+# level_max_cm = <validated HC-SR04 maximum valid distance in cm>
+# max_dispense_s = <safe measured maximum dispense duration in seconds>
+# max_pulses = <safe calibrated session pulse limit>
+# no_flow_timeout_s = <validated no-flow timeout in seconds>
+# cooldown_s = <validated post-stop cooldown in seconds>
+# pulses_per_liter = <measured YF-S401 calibration value>
+
+# Keep calibration_confirmed = false until the physical sensor and flow
+# calibration procedures have passed and the measured values above are set.

@@ -3,8 +3,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Protocol, runtime_checkable
 
-from raspberry_pi.recognition.provider import IdentityDecision
+
+@runtime_checkable
+class IdentityLease(Protocol):
+    """Small identity contract consumed by control without importing SQLite."""
+
+    user_id: int | None
+    reason: str
+    observed_monotonic: float
+    expires_monotonic: float
 
 
 class ControlState(str, Enum):
@@ -38,7 +47,7 @@ class SensorSnapshot:
 class ControlInput:
     """Inputs to one pure control-state transition."""
 
-    identity: IdentityDecision
+    identity: IdentityLease
     sensors: SensorSnapshot
     now_monotonic: float
     safety_ready: bool

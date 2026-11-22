@@ -74,19 +74,28 @@
 
 **相依：** P3-T01、P2-T01。**實體硬體：** 否。**MacBook：** 可完成。
 
-**檔案：** 新增 `raspberry_pi/control/state_machine.py`、`raspberry_pi/control/config.py`、`config/device.example.toml`、`tests/control/test_state_machine.py`；修改 `.gitignore` 以忽略本機實測設定 `config/device.toml`。
+**檔案：** 新增 `raspberry_pi/control/state_machine.py`、`raspberry_pi/control/config.py`、`config/device.example.toml`、`tests/control/test_state_machine.py`；修改 `raspberry_pi/control/__init__.py`、`raspberry_pi/control/README.md`、`docs/roadmap.md`、本 Task 執行紀錄與 `.gitignore`。`.gitignore` 忽略本機實測設定 `config/device.toml`。
 
 **輸入 → 輸出：** `ControlInput` + `ControlConfig` → `ControlDecision`；狀態為 `SAFE_OFF`、`IDLE`、`ARMING`、`DISPENSING`、`COOLDOWN`、`FAULT`。
 
-- [ ] **Step 1：先寫啟動測試。** 開機 `SAFE_OFF/pump_off`；自檢通過且杯子已移開才進 `IDLE`。只有有效單人身分、杯位穩定、水位有效且未達線時進 `ARMING`，回 `begin_user_id` 且泵仍 off。
-- [ ] **Step 2：寫停泵測試。** 從 `DISPENSING` 分別注入到線、移杯、杯位或水位過期／無效、脈波倒退、無流量、超時、最大脈波、緊急停止；每種都要求 `pump_on=False`，故障型停因進 `FAULT`。
-- [ ] **Step 3：寫身分與冷卻測試。** Unknown／多人不能 `ARMING`；出水中換臉不改固定 `user_id`；到線後進 `COOLDOWN`，同一杯停留不重啟；移杯且滿足冷卻時間才可返回 `IDLE`。
-- [ ] **Step 4：驗證紅燈並實作。** 先跑 `python -m unittest discover -s tests/control -v`；實作 `Controller.step` 與設定驗證。`ControlConfig` 需 `cup_stable_s`、`sensor_max_age_s`、`level_stop_cm`、有效距離上下界、`max_dispense_s`、`max_pulses`、`no_flow_timeout_s`、`cooldown_s`、`pulses_per_liter`；真機缺值不得用測試預設值啟泵。
-- [ ] **Step 5：綠燈與邊界核對。** 重跑控制測試；對 age=門檻、age>門檻、流量恰在上限與超過上限分別設斷言。狀態機沒有 SQLite／GPIO import。
+- [x] **Step 1：先寫啟動測試。** 開機 `SAFE_OFF/pump_off`；自檢通過且杯子已移開才進 `IDLE`。只有有效單人身分、杯位穩定、水位有效且未達線時進 `ARMING`，回 `begin_user_id` 且泵仍 off。
+- [x] **Step 2：寫停泵測試。** 從 `DISPENSING` 分別注入到線、移杯、杯位或水位過期／無效、脈波倒退、無流量、超時、最大脈波、緊急停止；每種都要求 `pump_on=False`，故障型停因進 `FAULT`。已建 session 但仍在 `ARMING` 時取消，也須輸出一次終止原因供服務結算。
+- [x] **Step 3：寫身分與冷卻測試。** Unknown／多人不能 `ARMING`；出水中換臉不改固定 `user_id`；到線後進 `COOLDOWN`，同一杯停留不重啟；移杯且滿足冷卻時間才可返回 `IDLE`。
+- [x] **Step 4：驗證紅燈並實作。** 先跑 `.venv/bin/python -m unittest discover -s tests/control -v`；實作 `Controller.step` 與設定驗證。`ControlConfig` 需 `cup_stable_s`、`sensor_max_age_s`、`level_stop_cm`、有效距離上下界、`max_dispense_s`、`max_pulses`、`no_flow_timeout_s`、`cooldown_s`、`pulses_per_liter`；real 模式所有值都必須明確提供且須標記校正完成，mock 測試值只在明確的 mock 設定中使用。
+- [x] **Step 5：綠燈與邊界核對。** 控制測試對 sensor age 恰等於／超過門檻、脈波恰等於／超過上限、租約到期邊界與安全故障分別設斷言。另驗證 session 在啟泵前取消只結算一次、出水中的脈波倒退鎖定故障、出水前的脈波計數器重啟不會卡住 `SAFE_OFF`。獨立 Python 行程確認匯入 Controller 不會載入 SQLite／GPIO 函式庫；完整測試通過。
 
 **DoD：** 所有安全分支輸出停泵；未建立 session 前不輸出開泵；冷卻期間無重複啟動；真機設定缺值拒絕啟泵。
 
 **風險與應對：** 超音波瞬時雜訊可能誤停或誤啟；啟動用穩定窗口，故障與移杯則優先保守停泵；時間一律單調時鐘。
+
+#### P3-T02 執行紀錄（2026-11-22）
+
+- 新增 `ControlConfig`，涵蓋杯位穩定時間、感測器最大樣本年齡、水位停止門檻與有效範圍、最長出水時間、單次脈波硬上限、無流量逾時、冷卻時間及 `pulses_per_liter`。沒有填入任何實測硬體值；範本中的 real 模式預設未校正且欄位全空，只有明確提供數值的 mock 設定可供軟體測試。
+- 新增 `Controller.step(ControlInput) -> ControlDecision`，以 `SAFE_OFF → IDLE → ARMING → DISPENSING → COOLDOWN` 及鎖定 `FAULT` 執行純邏輯決策。必須先有有效身分租約、穩定杯位及有效水位，再收到 `session_ready` 才開泵；出水時固定 `active_user_id`。停止原因只在本次決策回傳，方便後續服務單次結算。
+- 安全檢查涵蓋 Unknown／多人／過期租約、杯位穩定窗口、感測範圍／未知／過期／未來／倒退、出水中流量計倒退、無流量、時間上限、脈波硬上限、緊急停泵、人工重設及冷卻移杯條件；故障輸出一律泵關並鎖定。資料庫已確認建立 session 但仍在 ARMING 時若條件失效，也只回傳一次結算原因。HC-SR04 距離依 sensor-to-water 定義，`level_cm <= level_stop_cm` 表示到達停水線；實際方向與數值仍須依 P6 實物校正。
+- 新增 `IdentityLease` 結構介面，讓控制模型不必載入 `recognition.provider`（該模組同時包含 SQLite 身分查詢）；匯入狀態機不會載入 SQLite、`gpiozero` 或 `lgpio`。狀態機不執行資料庫、GPIO、執行緒或硬體操作。
+- 新增 35 項設定及狀態機測試；控制測試共 48 項、完整測試共 128 項通過。另驗證 `config/device.example.toml` 可解析，`config/device.toml` 被 `.gitignore` 忽略；`compileall` 與 `git diff --check` 通過。所有測試都在 MacBook 使用 Mock，沒有 Pi／GPIO／實體泵驗收。
+- 邊界：`Controller` 只輸出軟體命令意圖；P3-T03 仍須保證短逾時的 session 建立／中止流程不會阻塞停泵，P6 Real Pump 必須拒絕 mock 或未校正設定，且須另驗硬體層級停泵。真實感測器方向、門檻與脈波係數均未驗證。
 
 ### Task P3-T03：模擬控制服務與唯一紀錄串接
 
