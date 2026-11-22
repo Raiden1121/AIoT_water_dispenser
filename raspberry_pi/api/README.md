@@ -1,7 +1,41 @@
 # 資料核心與 API
 
-本目錄預留給 SQLite 資料存取、使用者管理、帳號密碼登入與 FastAPI 路由，目前**沒有可執行程式或資料庫**。
+本目錄目前提供獨立應用 SQLite 資料庫的 v2 schema、UTC 資料型別及 Argon2id 密碼雜湊：
 
-資料核心保存已建檔使用者的取水事件，包含開始／結束時間、以 mL 表示的取水量、停水原因及未完成狀態；Unknown 不得啟泵。時間以 UTC 儲存，網站按 `Asia/Taipei` 日期統計。一般使用者只能查詢自己的資料，管理員可查全部紀錄；帳號由管理員建立，密碼須以適合的雜湊方式儲存。API 不直接操作水泵。
+- `db.py` 以交易方式依序套用 `001_users.sql` 與 `002_sessions.sql`；既有 v1 app DB 會在下次開啟時升級至 `user_version=2`。預設資料庫位置為 `data/water_dispenser.sqlite3`；呼叫端也可指定暫存路徑。正式資料庫尚未建立或預先填入帳號。
+- `passwords.py` 封裝密碼雜湊與驗證，不儲存明文密碼。
+- `manage_users.py` 提供本機建立、停用及綁定帳號命令。建立帳號使用 `getpass` 互動輸入密碼；綁定時要求明確提供人臉 DB 路徑，唯讀確認 `people.id` 有可用特徵後再更新 app DB。
+- `migrations/001_users.sql` 定義使用者資料表及欄位約束。
+- `migrations/002_sessions.sql` 定義 `dispense_sessions`、`fault_events`、索引、外鍵與資料限制。未知取水量保留 `NULL`；故障事件可關聯出水 session，也可記錄與 session 無關的設備故障。
+- `models.py` 提供 session／故障處理狀態、停水原因及固定 `YYYY-MM-DDTHH:MM:SS.ffffffZ` 格式的 UTC 時間轉換；六位微秒精度讓 SQLite 文字排序與時間先後一致。
+
+此應用資料庫與既有人臉特徵資料庫分離。`face_person_id` 僅保存外部 `people.id` 對應值，不建立跨庫外鍵。`IdentityProvider` 每次解析都以獨立唯讀連線重新查詢綁定與 `active` 狀態，不沿用呼叫端的 SQLite 交易快照；Unknown、多人、無臉、相機錯誤、未來或過期觀測均拒絕並回傳 `user_id=None`；辨識租約長度由呼叫端設定。`open_app_db()` 會拒絕套用 app migration 至含有 `people` 與 `face_embeddings` 的既有人臉資料庫，`bind` 也拒絕相同、符號連結或硬連結的 app／face DB。出水事件、登入 API 及 FastAPI 路由尚未實作。
+
+## 本機帳號管理
+
+從專案根目錄以虛擬環境執行。`--app-db` 放在子命令之前；省略時使用 `data/water_dispenser.sqlite3`。建立帳號不接受命令列密碼參數，終端機會提示輸入兩次：
+
+```bash
+python -m raspberry_pi.api.manage_users create \
+  --username ada --display-name "Ada" --role user
+```
+
+綁定需要已註冊且至少有一筆人臉特徵的 `people.id`。綁定命令只對指定 ID 做唯讀查詢，不讀取或解碼特徵向量：
+
+```bash
+python -m raspberry_pi.api.manage_users bind \
+  --user-id 1 --person-id 7 \
+  --face-db /path/to/faces_sface.sqlite3
+```
+
+停用帳號：
+
+```bash
+python -m raspberry_pi.api.manage_users disable --user-id 1
+```
+
+尚未建立正式帳號或正式 app DB。執行 `bind` 前須確認 `--face-db` 指向正確的私人資料庫；本次測試僅使用暫存資料庫。
+
+出水事件與故障資料表已建立；冪等的 begin／finish／restart repository、統計查詢、登入 API 及 FastAPI 路由仍待後續 Tasks。時間以 UTC `Z` 儲存，網站按 `Asia/Taipei` 日期統計。一般使用者只能查詢自己的資料，管理員可查全部紀錄；帳號由管理員建立。API 不直接操作水泵。
 
 資料模型及網站介面分別見 [資料核心計畫](../../docs/superpowers/plans/2026-11-21-02-data.md) 與 [網站計畫](../../docs/superpowers/plans/2026-11-21-04-web.md)。

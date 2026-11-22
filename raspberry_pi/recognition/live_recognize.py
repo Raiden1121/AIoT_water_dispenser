@@ -3,63 +3,49 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import math
 from pathlib import Path
-import sqlite3
 import sys
 import time
 
 import cv2
 import numpy as np
 
-from face_photo_utils import DB_PATH, deserialize_feature, load_models
+if __package__:
+    from .face_photo_utils import DB_PATH, load_models
+    from .face_store import RegisteredPerson, load_registered_people
+    from .identity import (
+        AMBIGUITY_MARGIN,
+        DEFAULT_THRESHOLD,
+        IdentityObservation,
+        IdentityStatus,
+        classify_person_scores,
+        make_identity_observation,
+    )
+else:  # Support ``python live_recognize.py`` from the recognition directory.
+    from face_photo_utils import DB_PATH, load_models
+    from face_store import RegisteredPerson, load_registered_people
+    from identity import (
+        AMBIGUITY_MARGIN,
+        DEFAULT_THRESHOLD,
+        IdentityObservation,
+        IdentityStatus,
+        classify_person_scores,
+        make_identity_observation,
+    )
 
 
 UNKNOWN = "Unknown"
-DEFAULT_THRESHOLD = 0.50
-AMBIGUITY_MARGIN = 0.05
 HISTORY_SIZE = 5
 STABLE_VOTES = 2
 
 
 def load_registered_features(database_path: Path = DB_PATH) -> dict[str, list[np.ndarray]]:
-    """Read the existing people/face_embeddings schema without creating or changing it."""
-    database_path = Path(database_path).expanduser()
-    if not database_path.is_file():
-        raise FileNotFoundError(
-            f"找不到人臉資料庫：{database_path}。請先確認資料庫路徑並完成照片註冊。"
-        )
-
-    connection = None
-    try:
-        read_only_uri = f"{database_path.resolve().as_uri()}?mode=ro"
-        connection = sqlite3.connect(read_only_uri, uri=True)
-        rows = connection.execute(
-            """
-            SELECT p.name, f.embedding
-            FROM people AS p
-            JOIN face_embeddings AS f ON f.person_id = p.id
-            ORDER BY p.id, f.id
-            """
-        ).fetchall()
-    except sqlite3.Error as exc:
-        raise RuntimeError(f"無法讀取人臉資料庫或資料表結構不符：{exc}") from exc
-    finally:
-        if connection is not None:
-            connection.close()
-
-    registered: dict[str, list[np.ndarray]] = {}
-    for name, feature_blob in rows:
-        try:
-            feature = deserialize_feature(feature_blob)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"資料庫中的人臉特徵格式異常（使用者：{name}）：{exc}") from exc
-        registered.setdefault(str(name), []).append(feature)
-
-    if not registered:
-        raise RuntimeError("資料庫目前沒有已註冊的人臉特徵，請先執行 enroll_photos.py。")
-    return registered
+    """Compatibility view for callers that still group features by display name."""
+    people = load_registered_people(database_path)
+    return {person.name: list(person.features) for person in people.values()}
 
 
 def classify_scores(
@@ -253,6 +239,39 @@ def match_feature(
     return classify_scores(scores, threshold)
 
 
+def score_person_feature(
+    probe: np.ndarray,
+    registered: dict[int, RegisteredPerson],
+    recognizer,
+) -> dict[int, float]:
+    """Compare one probe with every registered sample, retaining stable person IDs."""
+    scores: dict[int, float] = {}
+    for person_id, person in registered.items():
+        if person.person_id != person_id:
+            raise ValueError("Face Store key 與 RegisteredPerson.person_id 不一致")
+        if not person.features:
+            continue
+        scores[person_id] = max(
+            float(recognizer.match(probe, sample, cv2.FaceRecognizerSF_FR_COSINE))
+            for sample in person.features
+        )
+    return scores
+
+
+def match_person_feature(
+    probe: np.ndarray,
+    registered: dict[int, RegisteredPerson],
+    recognizer,
+    threshold: float,
+) -> tuple[int | None, float | None]:
+    """Return a stable ``people.id`` and score using the shared rejection rules."""
+    return classify_person_scores(
+        score_person_feature(probe, registered, recognizer),
+        threshold=threshold,
+        ambiguity_margin=AMBIGUITY_MARGIN,
+    )
+
+
 def draw_frame(
     frame: np.ndarray,
     faces: np.ndarray | None,
@@ -299,10 +318,20 @@ def draw_frame(
     return frame
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    observation_sink: Callable[[IdentityObservation], None] | None = None,
+) -> int:
+    """Run the existing GUI CLI and optionally publish fail-closed frame observations.
+
+    ``observation_sink`` is called synchronously and must be non-blocking. The future
+    camera worker can use the same ``IdentityObservation`` contract without exposing
+    names as identity keys.
+    """
     args = parse_args(argv)
     try:
-        registered = load_registered_features(DB_PATH)
+        registered = load_registered_people(DB_PATH)
     except (FileNotFoundError, RuntimeError, ValueError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
@@ -325,7 +354,10 @@ def main(argv: list[str] | None = None) -> int:
     fps = 0.0
     failed_reads = 0
     exit_code = 0
-    print(f"已載入 {len(registered)} 位使用者、{sum(map(len, registered.values()))} 筆人臉特徵")
+    print(
+        f"已載入 {len(registered)} 位使用者、"
+        f"{sum(len(person.features) for person in registered.values())} 筆人臉特徵"
+    )
 
     try:
         cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
@@ -334,12 +366,19 @@ def main(argv: list[str] | None = None) -> int:
             ok, frame = camera.read()
             if not ok or frame is None:
                 failed_reads += 1
+                if observation_sink is not None:
+                    observation_sink(
+                        make_identity_observation(
+                            {}, face_count=0, observed_monotonic=time.monotonic(), camera_error=True
+                        )
+                    )
                 if failed_reads >= 5:
                     print("[ERROR] 無法從攝影機讀取影格；請確認攝影機連線與權限。", file=sys.stderr)
                     exit_code = 1
                     break
                 continue
             failed_reads = 0
+            captured_monotonic = time.monotonic()
 
             image_height, image_width = frame.shape[:2]
             detector.setInputSize((image_width, image_height))
@@ -347,25 +386,55 @@ def main(argv: list[str] | None = None) -> int:
                 _, faces = detector.detect(frame)
             except cv2.error as exc:
                 print(f"[ERROR] YuNet 人臉偵測失敗：{exc}", file=sys.stderr)
+                if observation_sink is not None:
+                    observation_sink(
+                        make_identity_observation(
+                            {},
+                            face_count=0,
+                            observed_monotonic=captured_monotonic,
+                            camera_error=True,
+                        )
+                    )
                 exit_code = 1
                 break
             face_list = [] if faces is None else list(faces)
             boxes = [tuple(float(value) for value in face[:4]) for face in face_list]
             tracks = tracker.update(boxes)
+            frame_scores: dict[int, float] | None = None
 
             for face, track in zip(face_list, tracks):
                 if track.frames_until_recognition > 0:
                     track.frames_until_recognition -= 1
                     continue
                 track.frames_until_recognition = args.recognition_interval - 1
+                frame_scores = {}
                 try:
                     probe = extract_face_feature(recognizer, frame, face)
-                    name, similarity = match_feature(
-                        probe, registered, recognizer, args.threshold
+                    scores = score_person_feature(probe, registered, recognizer)
+                    frame_scores = scores
+                    person_id, similarity = classify_person_scores(
+                        scores,
+                        threshold=args.threshold,
+                        ambiguity_margin=AMBIGUITY_MARGIN,
                     )
-                    track.smoother.observe(name, similarity)
+                    name = registered[person_id].name if person_id is not None else UNKNOWN
+                    similarity_for_display = similarity if similarity is not None else -1.0
+                    track.smoother.observe(name, similarity_for_display)
                 except (cv2.error, ValueError) as exc:
                     print(f"[WARN] 無法完成一張臉的 SFace 比對：{exc}", file=sys.stderr)
+
+            if observation_sink is not None and (
+                len(face_list) != 1 or frame_scores is not None
+            ):
+                observation_sink(
+                    make_identity_observation(
+                        frame_scores or {},
+                        face_count=len(face_list),
+                        observed_monotonic=captured_monotonic,
+                        threshold=args.threshold,
+                        ambiguity_margin=AMBIGUITY_MARGIN,
+                    )
+                )
 
             elapsed = max(time.perf_counter() - frame_started, 1e-6)
             instant_fps = 1.0 / elapsed

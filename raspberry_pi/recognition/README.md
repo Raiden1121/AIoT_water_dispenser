@@ -66,4 +66,6 @@ Linux 使用 OpenCV 預設攝影機 backend；Mac 使用 AVFoundation。Pi 的 U
 
 ## 與飲水控制專案的界線
 
-這是現有的本機辨識原型；目前仍不輸出應用程式 `user_id`，也不控制泵、GPIO、API 或網站。將 YuNet + SFace 接入控制流程的身分規則與失敗處理，已列在 [Phase 1 人臉與身分計畫](../../docs/superpowers/plans/2026-11-21-01-identity.md) 及 [系統架構](../../docs/architecture.md)；介面實作尚未開始，Pi 相機與辨識效能也尚未驗證。
+辨識層的 `Face Store` 會唯讀載入既有 `people.id`、姓名與 SFace 特徵；`IdentityObservation` 對單一已辨識人臉輸出 `person_id`、原始 cosine 分數、狀態及影格擷取的單調時間。多人、Unknown、無臉及相機錯誤不帶 `person_id`。可程式化呼叫 `live_recognize.main(..., observation_sink=...)` 接收這些觀測；接收函式必須非阻塞。GUI 姓名顯示仍使用短期平滑結果，送給控制端的觀測依當前新辨識結果建立。
+
+這裡的 `person_id` 是人臉資料庫的 `people.id`，不是網站帳號的 `users.id`。本機綁定命令與 `IdentityProvider` 已在 P1-T03 建立；只有單一已知、未過期且綁定至啟用帳號的觀測才會得到 `user_id`。本辨識工具不控制泵、GPIO、API 或網站。MacBook 軟體測試不代表 Raspberry Pi 5 相機效能、OpenCV/ONNX 相容性或 GPIO 已驗證。

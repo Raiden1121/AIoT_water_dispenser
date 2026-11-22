@@ -7,8 +7,8 @@
 | Phase | 詳細計畫 | 交付目標 | 目前狀態 |
 | --- | --- | --- | --- |
 | 0 | [現況、實物盤點與安全關卡](superpowers/plans/2026-11-21-00-foundation.md) | 新版文件入口、器材規格與安全驗收準備 | 部分完成：P0-T01 完成；P0-T02 盤點表已建但實物待確認；P0-T03 程序文件完成，實體關卡尚未測試 |
-| 1 | [人臉辨識與穩定身分](superpowers/plans/2026-11-21-01-identity.md) | 沿用 YuNet + SFace，建立可供控制使用的有效 `user_id` | 尚未開始 |
-| 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 尚未開始 |
+| 1 | [人臉辨識與穩定身分](superpowers/plans/2026-11-21-01-identity.md) | 沿用 YuNet + SFace，建立可供控制使用的有效 `user_id` | 已完成（MacBook 軟體與暫存 DB 驗證；Pi 相容性尚未驗證） |
+| 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 進行中：P2-T01 schema v2 完成；P2-T02、P2-T03 尚未開始 |
 | 3 | [Mock Hardware 與控制狀態機](superpowers/plans/2026-11-21-03-simulated-control.md) | 無實體硬體也可重播控制流程與安全故障 | 尚未開始 |
 | 4 | [FastAPI 與網頁](superpowers/plans/2026-11-21-04-web.md) | 本人與管理員唯讀查詢及設備狀態 | 尚未開始 |
 | 5 | [Raspberry Pi 5 部署](superpowers/plans/2026-11-21-05-pi-deployment.md) | Pi OS、OpenCV／ONNX、相機效能與自動啟動驗證 | 待確認：Pi 與實際 USB Camera 的驗收條件尚未記錄 |
@@ -23,10 +23,10 @@
 | P0-T01 | 更新現況與新版設計入口 | 已完成 | 首頁、架構、roadmap 與舊 spec 入口已更新；連結及文件差異檢查通過。 |
 | P0-T02 | 實物、電氣規格與腳位盤點 | 待確認 | 已建立 [硬體實物盤點](hardware.md) 與 [GPIO／訊號矩陣](wiring.md)；實物型號、資料表、板背照片、供電與輸入電位量測、Pi pinout 核對及無衝突腳位分配尚未提供／驗證，未達電氣放行條件。 |
 | P0-T03 | 安全關卡與校正程序 | 已完成（程序文件） | 已建立 [安全關卡](safety-gates.md) 與 [校正程序／空表](calibration-protocol.md)；沒有實物電氣、假負載或帶水量測結果，G0–G3 均未放行，實際讀值將另記於後續建立的 `docs/calibration.md`。 |
-| P1-T01 | 穩定人臉識別介面 | 尚未開始 | YuNet + SFace 原型尚未提供控制端 `IdentityObservation`。 |
-| P1-T02 | 使用者資料庫 v1 | 尚未開始 | 目前只有私人臉部特徵 DB；應用使用者 DB 尚未建立。 |
-| P1-T03 | 身分對應與時效規則 | 尚未開始 | 依賴 P1-T01、P1-T02；尚無 `people.id` 至 `users.id` 綁定。 |
-| P2-T01 | 出水事件與故障 schema v2 | 尚未開始 | 飲水紀錄 schema 尚未建立。 |
+| P1-T01 | 穩定人臉識別介面 | 已完成 | 新增唯讀 Face Store 與 `IdentityObservation`；單人結果以 `people.id` 輸出，Unknown／多人／無臉無有效 ID；7 項新辨識介面測試及 9 項辨識回歸測試通過。 |
+| P1-T02 | 使用者資料庫 v1 | 已完成 | 新增獨立 app DB v1 migration、Argon2id helper 與暫存 DB 測試；7 項 API 測試及 23 項整體測試通過，未建立正式 DB 或觸碰私人臉部 DB。 |
+| P1-T03 | 身分對應與時效規則 | 已完成 | 新增本機 create／disable／bind 命令、只讀註冊 ID 查詢及每次使用新唯讀連線的 `IdentityProvider`；包含舊 WAL 快照停用、相同／別名 DB 隔離、時間邊界及 Unknown／多人拒絕測試。全套 50 項測試通過；Pi 5 尚未驗證。 |
+| P2-T01 | 出水事件與故障 schema v2 | 已完成 | 新增交易式 v1→v2 migration、出水 session／故障事件表、外鍵、狀態與數值限制、固定六位微秒 UTC 模型及索引；含資料保留、重開、時間排序／範圍查詢、限制與部分 DDL 失敗回滾測試。API 28 項及全套 59 項測試通過；repository 與統計仍未開始。 |
 | P2-T02 | 冪等出水事件生命週期 | 尚未開始 | 依賴 P2-T01；目前沒有出水 session 儲存程式。 |
 | P2-T03 | 今日、歷史與異常統計 | 尚未開始 | 依賴 P2-T02；目前沒有取水統計查詢。 |
 | P3-T01 | Hardware Port 與 Mock Hardware | 尚未開始 | 尚無硬體介面與可重播 Mock。 |
@@ -54,7 +54,7 @@
 
 ## 證據邊界
 
-- MacBook 上現有 YuNet + SFace 原型與其 8 項單元測試，不代表 Raspberry Pi 5 的 OpenCV／ONNX 相容、USB Camera 效能或 GPIO 已驗證。
+- MacBook 上現有 YuNet + SFace 原型、7 項新介面測試及 9 項辨識回歸測試，不代表 Raspberry Pi 5 的 OpenCV／ONNX 相容、USB Camera 效能或 GPIO 已驗證。
 - Mock 和單元測試不能替代 3.3V 輸入量測、馬達假負載停泵測試或帶水驗收。
 - 只有固定杯架、實際泵與感測器的量測紀錄，才能證明水位停泵、取水量誤差和無溢出結果。
 - 最新硬體清單及所有未知規格列於 [總實作計畫](superpowers/plans/2026-11-21-aiot-water-dispenser-implementation.md)；器材型號與實物狀態未確認前，不得畫可施工接線圖。

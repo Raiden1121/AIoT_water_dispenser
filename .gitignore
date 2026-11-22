@@ -16,15 +16,22 @@ dist/
 !.env.example
 config/control.json
 
-# Local databases, face samples/models, camera captures and calibration output
+# Local runtime data and private biometric records (never commit real user data)
 data/
+raspberry_pi/recognition/data/
+raspberry_pi/recognition/photos/
+captures/
+
+# SQLite databases, sidecars, and common local backup/export suffixes
 *.db
 *.db-*
+*.db.*
 *.sqlite
 *.sqlite-*
+*.sqlite.*
 *.sqlite3
 *.sqlite3-*
-captures/
+*.sqlite3.*
 
 # Editor and operating system files
 .DS_Store
