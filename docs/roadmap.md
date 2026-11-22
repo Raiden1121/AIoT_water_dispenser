@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 0 | [現況、實物盤點與安全關卡](superpowers/plans/2026-11-21-00-foundation.md) | 新版文件入口、器材規格與安全驗收準備 | 部分完成：P0-T01 完成；P0-T02 盤點表已建但實物待確認；P0-T03 程序文件完成，實體關卡尚未測試 |
 | 1 | [人臉辨識與穩定身分](superpowers/plans/2026-11-21-01-identity.md) | 沿用 YuNet + SFace，建立可供控制使用的有效 `user_id` | 已完成（MacBook 軟體與暫存 DB 驗證；Pi 相容性尚未驗證） |
-| 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 進行中：P2-T01 schema v2 與 P2-T02 session 生命週期完成；P2-T03 尚未開始 |
+| 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 軟體 Tasks 已完成（MacBook／暫存 SQLite）；Pi 部署與正式資料庫尚未驗證 |
 | 3 | [Mock Hardware 與控制狀態機](superpowers/plans/2026-11-21-03-simulated-control.md) | 無實體硬體也可重播控制流程與安全故障 | 尚未開始 |
 | 4 | [FastAPI 與網頁](superpowers/plans/2026-11-21-04-web.md) | 本人與管理員唯讀查詢及設備狀態 | 尚未開始 |
 | 5 | [Raspberry Pi 5 部署](superpowers/plans/2026-11-21-05-pi-deployment.md) | Pi OS、OpenCV／ONNX、相機效能與自動啟動驗證 | 待確認：Pi 與實際 USB Camera 的驗收條件尚未記錄 |
@@ -28,7 +28,7 @@
 | P1-T03 | 身分對應與時效規則 | 已完成 | 新增本機 create／disable／bind 命令、只讀註冊 ID 查詢及每次使用新唯讀連線的 `IdentityProvider`；包含舊 WAL 快照停用、相同／別名 DB 隔離、時間邊界及 Unknown／多人拒絕測試。全套 50 項測試通過；Pi 5 尚未驗證。 |
 | P2-T01 | 出水事件與故障 schema v2 | 已完成 | 新增交易式 v1→v2 migration、出水 session／故障事件表、外鍵、狀態與數值限制、固定六位微秒 UTC 模型及索引；含資料保留、重開、時間排序／範圍查詢、限制與部分 DDL 失敗回滾測試。完成當時 API 28 項及全套 59 項測試通過。 |
 | P2-T02 | 冪等出水事件生命週期 | 已完成 | `SessionRepository` 以短 `busy_timeout` 和 `BEGIN IMMEDIATE` 建立／結算；相同請求冪等、UUID 衝突拒絕、故障與事件同交易記錄，並可將重啟殘留 session 恢復為 `interrupted/NULL`。12 項新 repository 測試、API 40 項及全套 71 項通過；只用暫存 SQLite，尚未接入控制服務或 Pi。 |
-| P2-T03 | 今日、歷史與異常統計 | 尚未開始 | 依賴 P2-T02；目前沒有取水統計查詢。 |
+| P2-T03 | 今日、歷史與異常統計 | 已完成 | 新增 Asia/Taipei 日期統計、本人隔離歷史、管理員歷史／故障查詢、固定排序及分頁限制；9 項新測試、API 49 項及全套 80 項通過。只用暫存 SQLite；API 授權路由尚未實作。未篩選的管理員歷史／故障查詢目前沒有時間起始索引，資料量成長前應另以新增 migration 評估。 |
 | P3-T01 | Hardware Port 與 Mock Hardware | 尚未開始 | 尚無硬體介面與可重播 Mock。 |
 | P3-T02 | 純邏輯控制狀態機 | 尚未開始 | 依賴 P3-T01；目前沒有控制狀態機。 |
 | P3-T03 | 模擬控制服務與事件串接 | 尚未開始 | 依賴 Mock、狀態機與事件儲存。 |
