@@ -10,7 +10,7 @@
 | 1 | [人臉辨識與穩定身分](superpowers/plans/2026-11-21-01-identity.md) | 沿用 YuNet + SFace，建立可供控制使用的有效 `user_id` | 已完成（MacBook 軟體與暫存 DB 驗證；Pi 相容性尚未驗證） |
 | 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 軟體 Tasks 已完成（MacBook／暫存 SQLite）；Pi 部署與正式資料庫尚未驗證 |
 | 3 | [Mock Hardware 與控制狀態機](superpowers/plans/2026-11-21-03-simulated-control.md) | 無實體硬體也可重播控制流程與安全故障 | 軟體 Tasks 完成（MacBook／Mock）；Real Hardware 與 Pi 尚未驗證 |
-| 4 | [FastAPI 與網頁](superpowers/plans/2026-11-21-04-web.md) | 本人與管理員唯讀查詢及設備狀態 | 進行中：P4-T01／P4-T02 已完成；P4-T03 尚未開始 |
+| 4 | [FastAPI 與網頁](superpowers/plans/2026-11-21-04-web.md) | 本人與管理員唯讀查詢及設備狀態 | 軟體 Tasks 已完成：P4-T01／T02／T03；Pi 實機部署與區網驗收仍待 Phase 5／8 |
 | 5 | [Raspberry Pi 5 部署](superpowers/plans/2026-11-21-05-pi-deployment.md) | Pi OS、OpenCV／ONNX、相機效能與自動啟動驗證 | 待確認：Pi 與實際 USB Camera 的驗收條件尚未記錄 |
 | 6 | [感測器與硬體控制](superpowers/plans/2026-11-21-06-hardware.md) | 硬體停泵、E18、PIR、HC-SR04、YF-S401 與 LCD | 硬體阻塞：板型、電氣規格及安全開關尚待確認 |
 | 7 | [完整系統整合](superpowers/plans/2026-11-21-07-integration.md) | 辨識、出水、紀錄、LCD、網頁與故障恢復串接 | 硬體阻塞：須待 Pi 部署及 Phase 6 實體介面完成 |
@@ -34,7 +34,7 @@
 | P3-T03 | 模擬控制服務與事件串接 | 已完成 | 新增 `ControlService`、最新身分／感測／顯示有界佇列、泵關後結算、begin／finish 不確定回應復原，以及資料庫提交後必須使用更新感測樣本的啟泵閘門；24 項整合測試涵蓋正常、重播、停用帳號下的 begin 重試與人工復原、DB commit 後回應遺失、感測阻塞／過期、緊急停泵與故障路徑。MacBook／Mock 與暫存 SQLite 驗證；沒有 Pi、GPIO 或實體泵驗收。 |
 | P4-T01 | 登入與角色權限 | 已完成 | 新增 FastAPI app factory、帳密登入／登出與 `/api/auth/me`；HMAC 簽署 HttpOnly/SameSite cookie，session 有期限，停用／角色變更每次從 SQLite 即時讀取。API 啟動以唯讀連線驗證既有 v2 schema，缺庫或舊版拒絕啟動且不執行 migration。19 項 auth 路由測試、API 70 項及全套 173 項通過（Python 3.12、FastAPI 0.115.12）；本機 session 程序重啟即失效，多 worker 尚未支援。 |
 | P4-T02 | 紀錄與設備狀態 API | 已完成 | 新增本人每日摘要／歷史、管理員歷史與唯讀設備狀態路由；`/api/me/*` 固定使用登入者 ID，日期範圍最多 366 天、limit 1–100；admin route 使用即時角色檢查。注入式 `StatusReader` 依單調時鐘 TTL 判 offline，過期／無效狀態不保留泵 on 或舊取水量。個人資料與狀態回應帶 `Cache-Control: no-store`。19 項新路由測試、API 89 項及全套 192 項通過（Python 3.12）；僅用暫存 SQLite／Mock，尚未接 Pi 狀態 reader。 |
-| P4-T03 | 使用者與管理員頁面 | 尚未開始 | 已有本機登入頁；個人紀錄、管理員頁、靜態樣式與資料更新仍待實作。 |
+| P4-T03 | 個人與管理員頁面 | 已完成 | 新增受登入／角色保護的 `/dashboard` 與 `/admin`，本機 CSS／JavaScript、台灣日期統計與歷史表格、管理員日期／user ID 篩選、分頁載入、離線狀態與背景分頁暫停輪詢；登入成功導向個人頁。6 頁面測試、2 個 JavaScript 查詢競態回歸測試、API 95 項及全套 Python 198 項通過；Playwright 本機測試資料人工檢視使用者／管理員、空／有資料、離線及 390px 手機版；未接 Pi 狀態 reader，尚未在 Pi 驗收。 |
 | P5-T01 | Pi OS 與套件相容性 | 待確認 | Pi 5 可用狀態、OS 版本與套件組合尚未記錄。 |
 | P5-T02 | USB Camera、無頭辨識與效能 | 待確認 | 依賴 P5-T01，並須在 Pi 和實際 USB Camera 上量測。 |
 | P5-T03 | 自動啟動與重新啟動安全 | 待確認 | 依賴可執行控制／Web 服務及 Pi 部署環境。 |

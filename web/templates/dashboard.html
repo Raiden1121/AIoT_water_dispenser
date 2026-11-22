@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>個人取水紀錄｜AIoT 智慧飲水機</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body data-page="dashboard" data-status-poll-ms="1000">
+    <header class="site-header">
+      <a class="brand" href="/dashboard" aria-label="AIoT 智慧飲水機首頁">
+        <span class="brand-mark" aria-hidden="true">水</span>
+        <span>AIoT 智慧飲水機</span>
+      </a>
+      <nav class="site-nav" aria-label="主要導覽">
+        <a class="nav-link is-current" href="/dashboard" aria-current="page">個人紀錄</a>
+        {% if user.role == "admin" %}
+        <a class="nav-link" href="/admin">管理員</a>
+        {% endif %}
+      </nav>
+      <div class="account-tools">
+        <span class="account-name">{{ user.display_name }}</span>
+        <button class="button button-quiet" type="button" data-logout>登出</button>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <section class="page-heading">
+        <p class="eyebrow">個人飲水紀錄</p>
+        <h1>取水摘要</h1>
+        <p class="muted">以下數據來自設備的流量感測紀錄，代表取水量。</p>
+      </section>
+
+      <section class="status-card" aria-labelledby="device-heading">
+        <div class="status-card-heading">
+          <div>
+            <p class="eyebrow">設備狀態</p>
+            <h2 id="device-heading">智慧飲水機</h2>
+          </div>
+          <span class="status-badge" id="device-state" data-device-state="offline" role="status" aria-live="polite">離線</span>
+        </div>
+        <div class="status-details">
+          <p id="device-updated">目前無法取得設備狀態</p>
+          <p id="device-fault" class="fault-message" hidden></p>
+          <p class="status-note">這是控制程序回報狀態，不代表馬達電源的實際量測。</p>
+        </div>
+      </section>
+
+      <section class="summary-grid" aria-label="今日取水統計">
+        <article class="summary-card">
+          <p class="summary-label">今日取水量</p>
+          <p class="summary-value"><span id="today-volume">—</span><span class="summary-unit">mL</span></p>
+          <p class="summary-caption" id="summary-day">載入台灣今日統計</p>
+        </article>
+        <article class="summary-card">
+          <p class="summary-label">今日取水次數</p>
+          <p class="summary-value"><span id="today-count">—</span><span class="summary-unit">次</span></p>
+          <p class="summary-caption">只計入已完成且有正取水量的紀錄</p>
+        </article>
+      </section>
+
+      <section class="content-card" aria-labelledby="history-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">個人歷史</p>
+            <h2 id="history-heading">取水紀錄</h2>
+          </div>
+        </div>
+        <form class="filter-form" id="history-filter">
+          <label>開始日期<input id="history-start" name="start" type="date" required></label>
+          <label>結束日期<input id="history-end" name="end" type="date" required></label>
+          <button class="button" type="submit">查詢</button>
+        </form>
+        <p class="message" id="history-message" role="status" aria-live="polite">載入取水紀錄中</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th scope="col">時間</th><th scope="col">取水量</th><th scope="col">結果</th><th scope="col">停止原因</th></tr>
+            </thead>
+            <tbody id="personal-records"></tbody>
+          </table>
+        </div>
+        <button class="button button-quiet load-more" id="load-more" type="button" hidden>載入更多紀錄</button>
+      </section>
+      <p class="page-message" id="page-message" role="status" aria-live="polite"></p>
+    </main>
+    <footer class="site-footer">設備資訊僅供紀錄查詢；本網站不控制水泵。</footer>
+  </body>
+</html>

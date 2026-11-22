@@ -8,9 +8,10 @@ import sqlite3
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
+from starlette.staticfiles import StaticFiles
 
 from .auth import (
     DEFAULT_SESSION_TTL_SECONDS,
@@ -33,6 +34,7 @@ from .routes import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOGIN_TEMPLATE_DIRECTORY = PROJECT_ROOT / "web" / "templates"
+STATIC_DIRECTORY = PROJECT_ROOT / "web" / "static"
 AUTH_FAILURE_DETAIL = "帳號或密碼錯誤"
 _REQUIRED_USER_COLUMNS = {
     "id",
@@ -149,6 +151,42 @@ def create_app(
     app.state.authenticator = authenticator
     app.state.cookie_secure = bool(cookie_secure)
 
+    def current_page_user(request: Request) -> AuthenticatedUser | RedirectResponse:
+        try:
+            return get_current_user(request)
+        except HTTPException as exc:
+            if exc.status_code == 401:
+                return RedirectResponse(
+                    url="/login",
+                    status_code=303,
+                    headers={"Cache-Control": "no-store"},
+                )
+            raise
+
+    def render_page(template_name: str, request: Request, user: AuthenticatedUser):
+        html = templates.get_template(template_name).render(request=request, user=user)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+    @app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
+    def dashboard_page(request: Request):
+        user = current_page_user(request)
+        if isinstance(user, RedirectResponse):
+            return user
+        return render_page("dashboard.html", request, user)
+
+    @app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+    def admin_page(request: Request):
+        user = current_page_user(request)
+        if isinstance(user, RedirectResponse):
+            return user
+        if user.role != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="權限不足",
+                headers={"Cache-Control": "no-store"},
+            )
+        return render_page("admin.html", request, user)
+
     @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
     def login_page(request: Request):
         template = templates.get_template("login.html")
@@ -206,6 +244,8 @@ def create_app(
     ):
         response.headers["Cache-Control"] = "no-store"
         return {"user": user.public_dict()}
+
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIRECTORY)), name="static")
 
     app.include_router(
         create_api_router(

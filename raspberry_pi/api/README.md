@@ -71,4 +71,10 @@ export AIOT_SESSION_SECRET='將產生的值貼在此處'
 
 `create_app(status_reader=...)` 可注入 `StatusReader.read()`。讀取器回傳 `DeviceStatusSnapshot` 或相同欄位的 mapping：`boot_id`、`sequence`、`updated_monotonic`、`updated_at_utc`、`state`、`pump_commanded_on`、`fault_code`、`current_volume_ml`、`active_user_id`。讀取器須排除舊 boot 的快照；API 預設以 5 秒 TTL 檢查單調時鐘年齡，並拒絕未來時間、未知狀態、泵命令與狀態不一致或格式錯誤。未注入讀取器、讀取失敗或快照過期／無效時仍回 200，但狀態為 `offline`、泵命令為 false，並清除目前取水量與 active user ID；這只表示控制快照，不代表實際馬達電源量測。Pi／控制程序的真實 status reader 由後續整合 Task 接入。
 
+## 本人與管理員頁面
+
+`GET /dashboard` 對一般使用者提供本人今日統計及歷史紀錄；管理員可在同頁看到通往管理員頁的導覽。`GET /admin` 只接受即時資料庫角色為 `admin` 的 session，提供依日期及可選 user ID 篩選的唯讀列表。沒有有效登入時兩頁都回 303 導向 `/login`；一般使用者直接開 `/admin` 回 403。登入成功後導向 `/dashboard`。
+
+頁面資源由 `web/static/` 本機提供，不依賴 CDN。設備狀態預設每秒輪詢，分頁隱藏時暫停；API 回 offline、逾時或錯誤時會清除舊設備狀態。頁面不提供水泵控制；流量感測紀錄顯示為取水量。Pi 真實狀態 reader 尚未接入，尚未做 Pi 瀏覽器驗收。
+
 資料模型及網站介面分別見 [資料核心計畫](../../docs/superpowers/plans/2026-11-21-02-data.md) 與 [網站計畫](../../docs/superpowers/plans/2026-11-21-04-web.md)。
