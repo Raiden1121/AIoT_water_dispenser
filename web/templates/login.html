@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>登入｜AIoT 智慧飲水機</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; }
+      body { display: grid; min-height: 100vh; margin: 0; place-items: center; background: #f3f6fa; color: #172b4d; }
+      main { width: min(24rem, calc(100% - 2rem)); padding: 2rem; border: 1px solid #d8e0ec; border-radius: 1rem; background: white; box-shadow: 0 1rem 3rem #17345b12; }
+      h1 { margin-top: 0; font-size: 1.5rem; }
+      label { display: block; margin: 1rem 0 .35rem; font-weight: 600; }
+      input, button { box-sizing: border-box; width: 100%; min-height: 2.8rem; border-radius: .5rem; font: inherit; }
+      input { border: 1px solid #9cabc0; padding: .6rem .75rem; }
+      button { margin-top: 1.25rem; border: 0; background: #145bd7; color: white; font-weight: 700; cursor: pointer; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #82b5ff; outline-offset: 2px; }
+      #message { min-height: 1.5rem; margin-bottom: 0; color: #a4262c; }
+      #message.success { color: #1a7f37; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>AIoT 智慧飲水機</h1>
+      <p>請使用管理員建立的帳號登入。</p>
+      <form id="login-form">
+        <label for="username">帳號</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="100">
+        <label for="password">密碼</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024">
+        <button type="submit">登入</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+    </main>
+    <script>
+      const form = document.querySelector("#login-form");
+      const message = document.querySelector("#message");
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        message.textContent = "";
+        const values = new FormData(form);
+        try {
+          const response = await fetch("/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: values.get("username"),
+              password: values.get("password")
+            })
+          });
+          if (!response.ok) {
+            message.textContent = response.status === 401 ? "帳號或密碼錯誤" : "登入服務暫時無法使用";
+            return;
+          }
+          message.classList.add("success");
+          message.textContent = "登入成功";
+        } catch (_) {
+          message.textContent = "無法連線到登入服務，請稍後再試。";
+        }
+      });
+    </script>
+  </body>
+</html>
