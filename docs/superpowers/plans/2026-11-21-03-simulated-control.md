@@ -46,18 +46,27 @@
 
 **相依：** P1-T03、P2-T01 的型別契約。**實體硬體：** 否。**MacBook：** 可完成。
 
-**檔案：** 新增 `raspberry_pi/control/__init__.py`、`raspberry_pi/control/ports.py`、`raspberry_pi/control/models.py`、`raspberry_pi/control/mock_hardware.py`、`tests/control/test_mock_hardware.py`。
+**檔案：** 新增 `raspberry_pi/control/__init__.py`、`raspberry_pi/control/ports.py`、`raspberry_pi/control/models.py`、`raspberry_pi/control/mock_hardware.py`、`tests/control/__init__.py`、`tests/control/test_mock_hardware.py`；更新 `raspberry_pi/control/README.md`、`docs/roadmap.md` 及本 Task 執行紀錄。
 
 **輸入 → 輸出：** 注入的杯位、水位、PIR、累計脈波、虛擬單調時間與故障 → 同一快照、受控泵命令、監督脈波與 LCD 更新紀錄。
 
-- [ ] **Step 1：先寫契約測試。** 相同注入序列重播兩次，快照與泵命令序列相同；可注入 `cup_present=None`、`level_cm=None`、斷線、過期及讀取拋例外。
-- [ ] **Step 2：驗證紅燈。** 執行 `python -m unittest discover -s tests/control -v`；新 `HardwarePort`／Mock 尚無而失敗。
-- [ ] **Step 3：定義小介面與 Mock。** GPIO 實作延後至 P6；匯入 Mock 時不得匯入 `lgpio` 或 `gpiozero`。泵開關與監督脈波是兩個不同動作。
-- [ ] **Step 4：綠燈。** 重跑控制測試；測試應斷言可觀察的輸出序列，不只確認 Mock 函式有被呼叫。
+- [x] **Step 1：先寫契約測試。** 相同注入序列重播兩次，快照與泵命令序列相同；可注入 `cup_present=None`、`level_cm=None`、斷線、過期及讀取拋例外，並核對虛擬延遲與脈波倒退。
+- [x] **Step 2：驗證紅燈。** 執行 `.venv/bin/python -m unittest discover -s tests/control -v`；預期新 `raspberry_pi.control.mock_hardware` 尚無而匯入失敗。
+- [x] **Step 3：定義小介面與 Mock。** GPIO 實作延後至 P6；獨立 `WakeSignalPort` 提供只用於辨識喚醒的 PIR 訊號，不擴充 `SensorSnapshot`；匯入 Mock 不載入 `lgpio` 或 `gpiozero`。泵命令與監督脈波分開記錄。
+- [x] **Step 4：綠燈。** 控制測試依輸出快照、泵命令、監督脈波及畫面更新驗證，不只確認 Mock 函式被呼叫。
 
 **DoD：** Mac 可完整重播同一硬體輸入序列；真機後端未被載入；控制邏輯可替換 Port。
 
-**風險與應對：** Mock 可能過度理想化；將斷線、延遲、脈波倒退與阻塞輸入納入契約測試，P6 的 Real Port 套用同一快照語意。
+**風險與應對：** Mock 可能過度理想化；將斷線、虛擬延遲後的舊樣本、讀取例外及脈波倒退納入契約測試。虛擬延遲不模擬真實執行緒卡住；P6 Real Port 須沿用相同快照語意，控制服務的阻塞／逾時隔離留待 P3-T03 驗證。
+
+#### P3-T01 執行紀錄（2026-11-22）
+
+- 新增 `SensorSnapshot`、`ControlState`、`ControlInput`、`ControlDecision`、`DisplayState` 等不可變資料型別，供後續 P3-T02 狀態機與 P3-T03 服務共用。
+- 新增 `HardwarePort`（快照讀取、泵命令、監督脈波、LCD 更新）與獨立 `WakeSignalPort`。PIR 不加入狀態機安全快照，符合「PIR 只喚醒辨識，不授權出水」的全域規則。
+- 新增 `VirtualClock` 與 `MockHardware`：可注入未知／舊快照、故障標記、脈波倒退、感測器斷線、讀取例外、PIR 喚醒及虛擬延遲；延遲前進模擬單調時鐘但不等待真實時間。泵輸出、監督脈波和 LCD 更新有獨立可檢查紀錄，初始泵狀態為關。
+- 新增 13 項契約測試，含相同序列重播一致、感測資料不被更新時間或正規化、故障集合複製為不可變型別、錯誤與斷線傳遞、泵與監督輸出分離、LCD 渲染狀態及虛擬時間的明確比對，以及獨立 Python 行程確認匯入 Mock 不載入 `gpiozero`／`lgpio`。測試不操作 GPIO，也不需實體硬體。
+- 驗證：`.venv/bin/python -m unittest discover -s tests/control -v`（13 項通過）；`.venv/bin/python -m unittest discover -s tests -v`（93 項通過）；`.venv/bin/python -m compileall -q raspberry_pi tests` 與 `git diff --check` 通過。沒有 Pi、GPIO 或實體硬體驗收。
+- 審查／後續邊界：reviewer 指出原重播測試未對 LCD 渲染輸出做明確期望值斷言；已新增獨立測試檢查渲染狀態與時間戳。`ControlState` 與 `ControlInput`／`ControlDecision` 型別先於 P3-T02 建立，讓狀態機依固定介面實作；狀態轉移、安全判斷、真實執行緒阻塞及 Real Hardware 均不在 P3-T01 範圍。Mock 延遲只以虛擬時間推進模擬，不宣稱驗證 Python 執行緒卡住或硬體看門狗效果。
 
 ### Task P3-T02：純邏輯安全狀態機
 
