@@ -9,7 +9,7 @@
 | 0 | [現況、實物盤點與安全關卡](superpowers/plans/2026-11-21-00-foundation.md) | 新版文件入口、器材規格與安全驗收準備 | 部分完成：P0-T01 完成；P0-T02 盤點表已建但實物待確認；P0-T03 程序文件完成，實體關卡尚未測試 |
 | 1 | [人臉辨識與穩定身分](superpowers/plans/2026-11-21-01-identity.md) | 沿用 YuNet + SFace，建立可供控制使用的有效 `user_id` | 已完成（MacBook 軟體與暫存 DB 驗證；Pi 相容性尚未驗證） |
 | 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 軟體 Tasks 已完成（MacBook／暫存 SQLite）；Pi 部署與正式資料庫尚未驗證 |
-| 3 | [Mock Hardware 與控制狀態機](superpowers/plans/2026-11-21-03-simulated-control.md) | 無實體硬體也可重播控制流程與安全故障 | 進行中：P3-T01 Port／Mock 與 P3-T02 純邏輯狀態機完成；P3-T03 尚未開始 |
+| 3 | [Mock Hardware 與控制狀態機](superpowers/plans/2026-11-21-03-simulated-control.md) | 無實體硬體也可重播控制流程與安全故障 | 軟體 Tasks 完成（MacBook／Mock）；Real Hardware 與 Pi 尚未驗證 |
 | 4 | [FastAPI 與網頁](superpowers/plans/2026-11-21-04-web.md) | 本人與管理員唯讀查詢及設備狀態 | 尚未開始 |
 | 5 | [Raspberry Pi 5 部署](superpowers/plans/2026-11-21-05-pi-deployment.md) | Pi OS、OpenCV／ONNX、相機效能與自動啟動驗證 | 待確認：Pi 與實際 USB Camera 的驗收條件尚未記錄 |
 | 6 | [感測器與硬體控制](superpowers/plans/2026-11-21-06-hardware.md) | 硬體停泵、E18、PIR、HC-SR04、YF-S401 與 LCD | 硬體阻塞：板型、電氣規格及安全開關尚待確認 |
@@ -27,11 +27,11 @@
 | P1-T02 | 使用者資料庫 v1 | 已完成 | 新增獨立 app DB v1 migration、Argon2id helper 與暫存 DB 測試；7 項 API 測試及 23 項整體測試通過，未建立正式 DB 或觸碰私人臉部 DB。 |
 | P1-T03 | 身分對應與時效規則 | 已完成 | 新增本機 create／disable／bind 命令、只讀註冊 ID 查詢及每次使用新唯讀連線的 `IdentityProvider`；包含舊 WAL 快照停用、相同／別名 DB 隔離、時間邊界及 Unknown／多人拒絕測試。全套 50 項測試通過；Pi 5 尚未驗證。 |
 | P2-T01 | 出水事件與故障 schema v2 | 已完成 | 新增交易式 v1→v2 migration、出水 session／故障事件表、外鍵、狀態與數值限制、固定六位微秒 UTC 模型及索引；含資料保留、重開、時間排序／範圍查詢、限制與部分 DDL 失敗回滾測試。完成當時 API 28 項及全套 59 項測試通過。 |
-| P2-T02 | 冪等出水事件生命週期 | 已完成 | `SessionRepository` 以短 `busy_timeout` 和 `BEGIN IMMEDIATE` 建立／結算；相同請求冪等、UUID 衝突拒絕、故障與事件同交易記錄，並可將重啟殘留 session 恢復為 `interrupted/NULL`。12 項新 repository 測試、API 40 項及全套 71 項通過；只用暫存 SQLite，尚未接入控制服務或 Pi。 |
+| P2-T02 | 冪等出水事件生命週期 | 已完成 | `SessionRepository` 以短 `busy_timeout` 和 `BEGIN IMMEDIATE` 建立／結算；相同請求冪等、UUID 衝突拒絕、故障與事件同交易記錄，並可將重啟殘留 session 恢復為 `interrupted/NULL`。P3-T03 另新增唯讀 `get_session()`，用於確認開始交易回應遺失後的確切 row 狀態。只用暫存 SQLite，尚未部署 Pi。 |
 | P2-T03 | 今日、歷史與異常統計 | 已完成 | 新增 Asia/Taipei 日期統計、本人隔離歷史、管理員歷史／故障查詢、固定排序及分頁限制；9 項新測試、API 49 項及全套 80 項通過。只用暫存 SQLite；API 授權路由尚未實作。未篩選的管理員歷史／故障查詢目前沒有時間起始索引，資料量成長前應另以新增 migration 評估。 |
 | P3-T01 | Hardware Port 與 Mock Hardware | 已完成 | 新增 SensorSnapshot／控制資料型別、HardwarePort 與 PIR WakeSignalPort、虛擬時鐘及可注入斷線／舊值／讀取錯誤的 Mock；13 項新控制測試及全套 93 項通過。MacBook／Mock 驗證；無 GPIO 或實體硬體驗收。 |
 | P3-T02 | 純邏輯控制狀態機 | 已完成 | 新增可校驗的 `ControlConfig`、real 模式校正閘門、`SAFE_OFF` 至 `FAULT` 狀態機與設定範本；35 項新測試，控制測試共 48 項、全套 128 項通過。MacBook／Mock 驗證；沒有 SQLite／GPIO import，無 Pi 或實體硬體驗收。 |
-| P3-T03 | 模擬控制服務與事件串接 | 尚未開始 | 依賴 Mock、狀態機與事件儲存。 |
+| P3-T03 | 模擬控制服務與事件串接 | 已完成 | 新增 `ControlService`、最新身分／感測／顯示有界佇列、泵關後結算、begin／finish 不確定回應復原，以及資料庫提交後必須使用更新感測樣本的啟泵閘門；24 項整合測試涵蓋正常、重播、停用帳號下的 begin 重試與人工復原、DB commit 後回應遺失、感測阻塞／過期、緊急停泵與故障路徑。MacBook／Mock 與暫存 SQLite 驗證；沒有 Pi、GPIO 或實體泵驗收。 |
 | P4-T01 | 登入與角色權限 | 尚未開始 | API 目前只有說明文件，尚無登入服務。 |
 | P4-T02 | 紀錄與設備狀態 API | 尚未開始 | 依賴登入與統計；尚無 API 路由。 |
 | P4-T03 | 使用者與管理員頁面 | 尚未開始 | 網站目前只有說明文件，沒有可啟動頁面。 |

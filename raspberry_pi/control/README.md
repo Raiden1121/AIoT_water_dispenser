@@ -7,6 +7,8 @@
 - `state_machine.py` 定義 `Controller.step()`，只將 `ControlInput` 轉為 `ControlDecision`，不操作資料庫、GPIO、相機或執行緒。狀態包含 `SAFE_OFF`、`IDLE`、`ARMING`、`DISPENSING`、`COOLDOWN`、`FAULT`。
 - `ports.py` 定義 `HardwarePort` 及獨立的 `WakeSignalPort`。PIR 只提供喚醒辨識的訊號，不屬於控制安全快照，也不授權啟泵。
 - `mock_hardware.py` 提供 `VirtualClock` 與 `MockHardware`，可重播感測輸入、PIR 喚醒、泵命令、監督脈波和 LCD 更新；支援未知讀值、感測器中斷、讀取例外、虛擬延遲與脈波倒退。虛擬延遲只推進模擬時鐘、不等待真實時間，樣本時間戳維持原值。
+- `service.py` 將 `Controller` 與 `SessionRepository`、硬體命令串接。辨識工作呼叫 `publish_identity()`，感測採樣工作呼叫 `sample_hardware()` 或 `publish_sensor_snapshot()`；兩者皆只保留最新值。`tick()` 不讀攝影機、不查身分 DB、不執行感測採樣或 LCD render，因此採樣卡住時不會卡住控制 tick；沿用的感測快照逾期後，狀態機會停泵並鎖定故障。`emergency_stop=True` 會先下達泵關命令，再進行其他處理。LCD worker 用 `get_display_update()` 取容量 1 的最新狀態，並自行呼叫硬體 Port 的 `render()`。服務提供可獨立呼叫的採樣與 tick 介面，本身不負責建立或管理 worker 執行緒。
+- 出水開始時，服務先以固定 UUID 建立 running session，必須收到新建成功才可在後續 tick 開泵；而且必須收到樣本時間戳晚於資料庫提交後單調時鐘的感測快照，不能用資料庫寫入前或重送的舊快照啟泵。若開始交易回應不明，服務鎖定故障、保持泵關，保存原請求並透過 `begin_session()` 冪等重試與 `get_session()` 確認同一筆 running row，確認後以未知水量結束為感測故障。已停用帳號對既有相同請求的重試仍可回報「未新建」供安全復原；新建 session 仍會拒絕已停用帳號。已確認的資格拒絕或 UUID 衝突不會永久保留待處理請求，可在確認沒有 session 待結算後人工重設故障。既有或已終止 session 不授權出水。每次停止都先確認泵關，再以固定結算參數呼叫 `finish_session()`；資料庫 commit 後回應遺失也會以相同參數重試。
 
 Mock 的預設泵狀態為關閉；泵命令與監督脈波分別記錄。Mock 測試不載入 `gpiozero`／`lgpio`，也不操作 Raspberry Pi GPIO。真機後端、實際感測器、馬達驅動與 LCD 仍待 Phase 6，不能以 Mock 測試宣稱硬體停泵已驗收。
 
@@ -26,6 +28,6 @@ Mock 的預設泵狀態為關閉；泵命令與監督脈波分別記錄。Mock �
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-模擬控制服務與資料庫事件串接仍待 P3-T03。安全流程與下一步見 [模擬控制計畫](../../docs/superpowers/plans/2026-11-21-03-simulated-control.md) 與 [硬體控制計畫](../../docs/superpowers/plans/2026-11-21-06-hardware.md)。
+P3-T03 已在 MacBook／Mock 完成服務與事件生命週期測試。感測採樣工作及身份推論仍須由後續整合工作分別啟動與管理；Real Hardware Port、實際感測讀值及 Pi 效能尚未實作或驗收。安全流程與後續步驟見 [模擬控制計畫](../../docs/superpowers/plans/2026-11-21-03-simulated-control.md)、[開發路線](../../docs/roadmap.md) 與 [硬體控制計畫](../../docs/superpowers/plans/2026-11-21-06-hardware.md)。
 
 GPIO 腳位與安全距離仍須依實物確認，見 [硬體驗證](../../docs/hardware.md)。

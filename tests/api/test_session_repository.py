@@ -51,6 +51,46 @@ class SessionRepositoryTests(unittest.TestCase):
             1,
         )
 
+    def test_existing_begin_retry_is_reconciled_even_if_user_was_disabled(self):
+        repository = self.repository()
+        session_id = "8b1d2f77-8a62-41ea-98d4-1d1faea56ad1"
+        started_at_utc = "2026-11-22T03:04:05.123456Z"
+        self.assertTrue(repository.begin_session(session_id, 1, started_at_utc))
+        self.connection.execute("UPDATE users SET active=0 WHERE id=1")
+        self.connection.commit()
+
+        self.assertFalse(repository.begin_session(session_id, 1, started_at_utc))
+        with self.assertRaises(UserNotEligibleError):
+            repository.begin_session(
+                "9b1d2f77-8a62-41ea-98d4-1d1faea56ad1",
+                1,
+                started_at_utc,
+            )
+
+    def test_get_session_confirms_exact_state_after_an_ambiguous_begin_response(self):
+        repository = self.repository()
+        session_id = "1b1d2f77-8a62-41ea-98d4-1d1faea56ad1"
+        started_at_utc = "2026-11-22T03:04:05.123456Z"
+
+        self.assertIsNone(repository.get_session(session_id))
+        repository.begin_session(session_id, 1, started_at_utc)
+        running = repository.get_session(session_id)
+        self.assertEqual(running.session_id, session_id)
+        self.assertEqual(running.user_id, 1)
+        self.assertEqual(running.started_at_utc, started_at_utc)
+        self.assertEqual(running.status.value, "running")
+
+        repository.finish_session(
+            session_id,
+            "2026-11-22T03:04:06.123456Z",
+            0,
+            0.0,
+            "sensor_fault",
+        )
+        terminal = repository.get_session(session_id)
+        self.assertEqual(terminal.status.value, "interrupted")
+        self.assertIsNone(repository.get_session("2b1d2f77-8a62-41ea-98d4-1d1faea56ad1"))
+
     def test_begin_rejects_inactive_or_missing_user_without_creating_a_session(self):
         repository = self.repository()
 

@@ -54,6 +54,8 @@ class ControlInput:
     session_ready: bool
     emergency_stop: bool
     reset_requested: bool
+    # The service only sets this when the sample is newer than the DB commit.
+    fresh_after_session_begin: bool = True
 
 
 @dataclass(frozen=True, slots=True)

@@ -88,6 +88,7 @@ class Controller:
                 control_input.session_ready,
                 control_input.emergency_stop,
                 control_input.reset_requested,
+                control_input.fresh_after_session_begin,
             )
         ):
             return self._enter_fault(
@@ -207,6 +208,8 @@ class Controller:
             return self._decision(watchdog_healthy=True)
 
         if not control_input.session_ready:
+            return self._decision(watchdog_healthy=True)
+        if not control_input.fresh_after_session_begin:
             return self._decision(watchdog_healthy=True)
 
         self._state = ControlState.DISPENSING

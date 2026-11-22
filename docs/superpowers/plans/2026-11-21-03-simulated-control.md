@@ -38,7 +38,7 @@
 | `raspberry_pi/control/state_machine.py` | `Controller.step(input: ControlInput) -> ControlDecision`，不碰 DB 或 GPIO |
 | `raspberry_pi/control/service.py` | 串接狀態機、repository 與 Hardware Port，唯一執行泵命令 |
 
-`SensorSnapshot` 欄位固定為 `cup_present: bool | None`、`level_cm: float | None`、`flow_pulses_total: int`、`sampled_monotonic: float`、`faults: frozenset[str]`。`ControlInput` 固定帶 `identity`、`sensors`、`now_monotonic`、`safety_ready`、`session_ready`、`emergency_stop`、`reset_requested`。`ControlDecision` 固定帶 `state`、`pump_on`、可空 `begin_user_id`、可空 `stop_reason`、可空 `fault_code`、`watchdog_healthy`。`session_ready` 只能在 repository 成功建立固定 UUID 後由服務傳入。
+`SensorSnapshot` 欄位固定為 `cup_present: bool | None`、`level_cm: float | None`、`flow_pulses_total: int`、`sampled_monotonic: float`、`faults: frozenset[str]`。`ControlInput` 固定帶 `identity`、`sensors`、`now_monotonic`、`safety_ready`、`session_ready`、`emergency_stop`、`reset_requested`，以及 `fresh_after_session_begin`。`ControlDecision` 固定帶 `state`、`pump_on`、可空 `begin_user_id`、可空 `stop_reason`、可空 `fault_code`、`watchdog_healthy`。`session_ready` 只能在 repository 成功建立固定 UUID 後由服務傳入；開始交易提交後，服務還必須等到樣本時間戳嚴格晚於提交後單調時間，才令 `fresh_after_session_begin=True`。
 
 ### Task P3-T01：Hardware Port 與可重播 Mock
 
@@ -103,16 +103,25 @@
 
 **相依：** P3-T02、P2-T02、P1-T03。**實體硬體：** 否。**MacBook：** 可完成。
 
-**檔案：** 新增 `raspberry_pi/control/service.py`、`tests/integration/test_mock_dispense.py`。
+**檔案：** 新增 `raspberry_pi/control/service.py`、`tests/integration/__init__.py`、`tests/integration/test_mock_dispense.py`；修改 `raspberry_pi/control/models.py`、`raspberry_pi/control/state_machine.py` 加入提交後新鮮感測閘門；修改 `raspberry_pi/api/repository.py` 以唯讀確認不確定的開始交易結果、`tests/api/test_session_repository.py`、`raspberry_pi/control/README.md`、`docs/roadmap.md` 與本 Task 執行紀錄。
 
 **輸入 → 輸出：** Mock Port、`IdentityDecision`、暫存 DB、虛擬時間 → 一次完整出水事件、泵命令序列、監督脈波與狀態更新。
 
-- [ ] **Step 1：先寫正常全流程測試。** 控制器進 `ARMING` 時以固定 UUID `begin_session`；成功後重新讀安全快照並以 `session_ready=True` 進 `DISPENSING`；到線先輸出泵 off，再 `finish_session`，同 UUID 僅一筆。
-- [ ] **Step 2：寫失敗序列測試。** Unknown／多人不建 session；DB 建檔失敗不啟泵；移杯、過期感測、狀態機拋例外或停泵後 DB 失敗先停泵且進故障；停止後不發健康監督脈波。
-- [ ] **Step 3：驗證紅燈。** 執行 `python -m unittest discover -s tests/integration -v`，預期服務介面尚無而失敗。
-- [ ] **Step 4：實作服務順序。** 控制迴圈非阻塞取最新身分；DB 開始操作有短逾時且在開泵前；出水中每圈先檢安全快照；LCD 工作佇列與辨識工作不占用安全迴圈；僅健康迴圈送監督脈波。
-- [ ] **Step 5：綠燈與重播。** 重跑整合測試，對同一輸入重播比較事件數、停泵原因及命令順序；再跑 `python -m unittest discover -s tests -v`。
+- [x] **Step 1：先寫正常全流程測試。** 控制器進 `ARMING` 時以固定 UUID `begin_session`；開始寫入成功後，下一個 tick 只取最新非阻塞快照，且快照時間戳須嚴格晚於 DB 提交後記錄的單調時鐘，才以 `session_ready=True` 及 `fresh_after_session_begin=True` 進 `DISPENSING`。舊快照重送不得跨過閘門；到線先輸出泵 off，再 `finish_session`，同 UUID 僅一筆，LCD 狀態包含最終已知取水量。
+- [x] **Step 2：寫失敗序列測試。** Unknown／多人不建 session；DB 建檔失敗不啟泵；移杯、過期／讀取失敗感測、狀態機拋例外、緊急停泵、停泵命令失敗或結算失敗皆停泵並進故障；停止後不發健康監督脈波。另測開始交易已提交但回應遺失、回應遺失後帳號停用仍能安全結算、首次失敗未寫入後帳號停用而復原重試遭拒、確定資格拒絕不保留無法復原的 pending session、提交後未收到新樣本及重送舊樣本都不能啟泵；感測採樣卡住時控制 tick 仍可停泵。
+- [x] **Step 3：驗證紅燈。** 先執行 `.venv/bin/python -m unittest discover -s tests/integration -v`；服務模組尚無時按預期因匯入失敗。之後新增錯誤型別感測快照、完成事件顯示水量及 repository `get_session` 測試，均先觀察預期失敗再修正。
+- [x] **Step 4：實作服務順序。** `sample_hardware()` 只供獨立感測採樣工作呼叫，結果放入容量 1 的最新快照佇列；`tick()` 不呼叫可能阻塞的感測讀取，只以非阻塞方式消費快照，重用的快照過期時由狀態機 fail closed。緊急停泵在讀時鐘、佇列、感測或資料庫之前直接下達泵關命令。身份佇列亦固定每 tick 一次非阻塞讀取；DB 開始時泵保持關閉，提交成功後記錄單調時間，只有嚴格更新的感測樣本才可解開啟泵閘門。若提交結果不明，服務保存相同 UUID／user／開始時間，在泵關與服務故障鎖定下用冪等 begin + `get_session` 確認 exact running row 後結算成未知水量的感測故障事件；若帳號已停用，既有 exact retry 仍只會回報未新建，不會授權啟泵。已知的資格拒絕或 UUID 衝突會清除未提交的 pending request 並鎖定故障，允許在確認沒有待結算 session 後人工 reset；這項處理同樣適用於原本結果不明、後續重試才得到確定拒絕的情況。不明資料庫錯誤則保留原 request 供精確 reconciliation。既有或終止 row 不作本次啟泵授權。結算只在確認泵關後執行；LCD 用獨立容量 1 佇列；只有健康決策送監督脈波。
+- [x] **Step 5：綠燈與重播。** 同一 Mock 情境重播比較資料列、完整 repository 事件參數、泵命令與停泵原因；另驗證 pump-off 在結算前、讀取阻塞時緊急停泵、一般樣本過期停泵、begin／finish commit 後丟失回應、提交後時鐘讀取失敗及新鮮樣本閘門均安全且不重複建列。最後重跑整合及全套測試、compileall 與 diff check。
 
-**DoD：** Mock 下正常與故障流程可重播，DB 一次出水一筆；泵命令順序符合安全要求；未將 Mock 成功宣稱為硬體保護。
+**DoD：** Mock 下正常與故障流程可重播，DB 一次出水一筆；泵命令順序符合安全要求；所有感測採樣與身份結果都不會在控制 tick 內執行；啟泵必須有提交後新樣本；開始與結算結果不明時故障鎖定、不得啟泵且可冪等復原；未將 Mock 成功宣稱為硬體保護。
 
-**風險與應對：** Python 例外能發軟體停泵，但卡住／失電時無法保證；P6-T01 的獨立硬體監督仍是實際出水必要前置。
+**風險與應對：** 獨立感測採樣工作可能卡住；控制 tick 使用最後樣本並依 `sensor_max_age_s` 停泵，緊急停泵不等待採樣。軟體停泵與測試不能保證 Pi 卡住或失電時停泵；P6-T01 的預設斷開開關、獨立硬體監督與實體停泵仍是實際出水必要前置。Real Hardware Port 必須保持讀取、泵命令及監督脈波的有界／隔離行為並在 Pi 實測。
+
+#### P3-T03 執行紀錄（2026-11-22）
+
+- 新增 `ControlService` 協調純邏輯狀態機、Mock／Real 共用 HardwarePort 契約與 `SessionRepository`。身份結果、感測快照及 LCD 狀態均使用容量為 1 的佇列；身份與感測採樣分別在工作執行緒完成，控制 tick 僅非阻塞取最新結果，不執行辨識、感測讀取或 LCD render。
+- `ARMING` 建立固定 UUID 的 running session，repository 回報新建成功後仍須等待一筆樣本時間戳嚴格晚於 DB commit 後單調時間的感測資料；未取得新樣本、重送舊樣本或杯子已移開時均保持泵關並取消／結算，不啟泵。若開始交易結果不明，服務保留該次請求、鎖定故障及泵關；後續用同一請求重試，並透過新增的 repository `get_session()` 確認同 user／開始時間／running 狀態。帳號若在回應遺失後停用，repository 仍能辨認同一個既有 request 並回報未新建；不同的新建請求仍會拒絕停用帳號。確認後會在不開泵下結算為未知水量的 sensor fault；既有終止或不相符資料列不會被認領，也不能授權啟泵。完成交易則保存完全相同的結算參數重試，確保 commit 後回應遺失不會重複記錄。
+- 緊急停泵在取時鐘、感測快照、身份或資料庫操作前直接下達泵關；一般控制 tick 只消費感測採樣工作已發布的快照，讀取阻塞時沿用最後快照，超過設定新鮮度後 fail closed。停泵命令確認前不寫結算；LCD 顯示佇列可帶出水中的估計量及本次結算的最終已知水量；故障、停止或非健康狀態不送監督脈波。
+- 整合測試涵蓋正常事件、固定 user_id、Unknown／多人、重複 UUID、建檔失敗／commit 後回應遺失、停用帳號下確認既有 begin、首次未提交後停用帳號於重試時遭拒並可人工復原、建檔前資格拒絕後人工復原、既有終止列隔離、資料庫提交後感測新鮮度閘門、移杯、時鐘失敗、感測例外／錯型別／過期／阻塞、狀態機例外／錯輸出、緊急停泵、停泵命令失敗及 finish commit 後回應遺失。`.venv/bin/python -m unittest discover -s tests/integration` → 24 項 OK；`.venv/bin/python -m unittest discover -s tests/api` → 51 項 OK；`.venv/bin/python -m unittest discover -s tests/control` → 48 項 OK；完整測試 → 154 項 OK。另 `compileall` 與 `git diff --check` 通過。所有測試使用 MacBook、Mock 與暫存 SQLite；沒有 Pi／GPIO／真泵驗收。
+- 獨立唯讀複審曾發現兩個安全邊界及兩個錯誤復原邊界：開始 commit 回應遺失後帳號停用，冪等確認原先會卡住；開始 commit 後沿用舊樣本可能讓狀態機開泵；已確認的使用者資格拒絕在首次呼叫及不確定結果的重試路徑均不得永久保留 pending。已將 repository 既有 UUID 完全相符檢查移到帳號資格檢查之前，加入嚴格的 commit 後感測時間閘門，並把確定資格拒絕／UUID 衝突與不確定資料庫結果分流；回歸測試覆蓋停用使用者、舊樣本、移杯、commit 後單調時鐘錯誤、首次與重試資格拒絕後復原。最終複審沒有 Critical／Important／Minor 發現，reviewer 獨立重跑 154 項測試並通過 `git diff --check`。
+- 邊界：這驗證的是 Mock 下的佇列隔離、狀態機與資料庫生命週期，不驗證 Real Hardware Port、Pi 程序卡死時 GPIO 狀態或外部硬體監督。P6-T01 真實硬體停泵是帶水測試前置條件。沒有修改 SQLite schema、私人臉部資料、人臉模型或實體硬體，沒有安裝套件或建立 commit。

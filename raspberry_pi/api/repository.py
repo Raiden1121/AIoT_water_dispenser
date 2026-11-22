@@ -168,14 +168,6 @@ class SessionRepository:
         parse_utc_timestamp(started_at_utc)
 
         with self._write_transaction():
-            user = self._connection.execute(
-                "SELECT active FROM users WHERE id = ?", (user_id,)
-            ).fetchone()
-            if user is None or user["active"] != 1:
-                raise UserNotEligibleError(
-                    f"user_id={user_id} 不存在或已停用，不能開始出水。"
-                )
-
             existing = self._connection.execute(
                 "SELECT user_id, started_at_utc FROM dispense_sessions "
                 "WHERE session_id = ?",
@@ -191,6 +183,17 @@ class SessionRepository:
                     )
                 return False
 
+            # An exact retry only confirms an earlier committed request; it
+            # never authorizes a new pump start. Check eligibility only when
+            # this call would insert a new running session.
+            user = self._connection.execute(
+                "SELECT active FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            if user is None or user["active"] != 1:
+                raise UserNotEligibleError(
+                    f"user_id={user_id} 不存在或已停用，不能開始出水。"
+                )
+
             self._connection.execute(
                 "INSERT INTO dispense_sessions "
                 "(session_id, user_id, started_at_utc, status) "
@@ -198,6 +201,14 @@ class SessionRepository:
                 (session_id, user_id, started_at_utc),
             )
             return True
+
+    def get_session(self, session_id: str) -> SessionRecord | None:
+        """Read one session to confirm the outcome of an uncertain write."""
+        session_id = self._validate_session_id(session_id)
+        row = self._connection.execute(
+            "SELECT * FROM dispense_sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        return None if row is None else self._record(row)
 
     def finish_session(
         self,
