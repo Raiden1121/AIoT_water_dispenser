@@ -8,8 +8,9 @@
 - `migrations/001_users.sql` 定義使用者資料表及欄位約束。
 - `migrations/002_sessions.sql` 定義 `dispense_sessions`、`fault_events`、索引、外鍵與資料限制。未知取水量保留 `NULL`；故障事件可關聯出水 session，也可記錄與 session 無關的設備故障。
 - `models.py` 提供 session／故障處理狀態、停水原因及固定 `YYYY-MM-DDTHH:MM:SS.ffffffZ` 格式的 UTC 時間轉換；六位微秒精度讓 SQLite 文字排序與時間先後一致。
+- `repository.py` 提供交易式 `begin_session`、`finish_session` 與 `recover_incomplete_sessions`。只有首次建立 session 的 `begin_session` 回傳 `True`；相同 UUID 與內容重送回傳 `False`，避免重試被視為新的啟泵授權。結算內容重送必須完全一致，衝突會拒絕；故障事件與 session 結算在同一交易提交。服務啟動時可將殘留 `running` 事件恢復為 `interrupted/restart`，水量維持 `NULL`。
 
-此應用資料庫與既有人臉特徵資料庫分離。`face_person_id` 僅保存外部 `people.id` 對應值，不建立跨庫外鍵。`IdentityProvider` 每次解析都以獨立唯讀連線重新查詢綁定與 `active` 狀態，不沿用呼叫端的 SQLite 交易快照；Unknown、多人、無臉、相機錯誤、未來或過期觀測均拒絕並回傳 `user_id=None`；辨識租約長度由呼叫端設定。`open_app_db()` 會拒絕套用 app migration 至含有 `people` 與 `face_embeddings` 的既有人臉資料庫，`bind` 也拒絕相同、符號連結或硬連結的 app／face DB。出水事件、登入 API 及 FastAPI 路由尚未實作。
+此應用資料庫與既有人臉特徵資料庫分離。`face_person_id` 僅保存外部 `people.id` 對應值，不建立跨庫外鍵。`IdentityProvider` 每次解析都以獨立唯讀連線重新查詢綁定與 `active` 狀態，不沿用呼叫端的 SQLite 交易快照；Unknown、多人、無臉、相機錯誤、未來或過期觀測均拒絕並回傳 `user_id=None`；辨識租約長度由呼叫端設定。`open_app_db()` 會拒絕套用 app migration 至含有 `people` 與 `face_embeddings` 的既有人臉資料庫，`bind` 也拒絕相同、符號連結或硬連結的 app／face DB。出水事件統計查詢、登入 API 及 FastAPI 路由尚未實作。
 
 ## 本機帳號管理
 
@@ -36,6 +37,6 @@ python -m raspberry_pi.api.manage_users disable --user-id 1
 
 尚未建立正式帳號或正式 app DB。執行 `bind` 前須確認 `--face-db` 指向正確的私人資料庫；本次測試僅使用暫存資料庫。
 
-出水事件與故障資料表已建立；冪等的 begin／finish／restart repository、統計查詢、登入 API 及 FastAPI 路由仍待後續 Tasks。時間以 UTC `Z` 儲存，網站按 `Asia/Taipei` 日期統計。一般使用者只能查詢自己的資料，管理員可查全部紀錄；帳號由管理員建立。API 不直接操作水泵。
+出水事件與故障資料表及冪等的 begin／finish／restart repository 已完成；統計查詢、登入 API 及 FastAPI 路由仍待後續 Tasks。repository 僅提供資料生命週期，不直接操作水泵；控制服務仍須負責先停泵再呼叫結算，並對資料庫錯誤鎖定出水。時間以 UTC `Z` 儲存，網站按 `Asia/Taipei` 日期統計。一般使用者只能查詢自己的資料，管理員可查全部紀錄；帳號由管理員建立。
 
 資料模型及網站介面分別見 [資料核心計畫](../../docs/superpowers/plans/2026-11-21-02-data.md) 與 [網站計畫](../../docs/superpowers/plans/2026-11-21-04-web.md)。
