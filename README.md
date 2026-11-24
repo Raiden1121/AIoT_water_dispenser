@@ -38,7 +38,7 @@
 
 ## 硬體清單與未知項目
 
-規劃清單為 Raspberry Pi 5 8GB、USB Camera、E18-D80NK、2.8 吋 SPI LCD TFT、5V USB 沉水馬達、YF-S401、水管 1 m × 3；Demo 另規劃 HC-SR04 與 PIR。這是需求清單，不代表器材已到貨或規格已核實。供電／啟動電流、感測器輸出電位、LCD 控制晶片與接腳、GPIO 配置及安全驅動都待確認。完整需求與實物證據見 [硬體實物盤點](docs/hardware.md)；接腳與訊號矩陣見 [接線盤點表](docs/wiring.md)；後續檢查順序與量測表見 [安全關卡](docs/safety-gates.md) 與 [校正程序](docs/calibration-protocol.md)。目前沒有實體安全關卡或校正通過紀錄。整體設計與任務順序見 [總實作計畫](docs/superpowers/plans/2026-11-21-aiot-water-dispenser-implementation.md) 和 [Phase 0 硬體盤點任務](docs/superpowers/plans/2026-11-21-00-foundation.md)。
+使用者於 2026-11-24 回報目前持有 Raspberry Pi 5 8GB、USB Camera、E18-D80NK、2.8 吋 SPI LCD TFT、YF-S401、水管 1 m ×3、HC-SR04、PIR、5V USB 沉水泵及 FL-3FF-S-Z 完整繼電器模組。持有清單已登錄，但這不代表已完成實物檢視或電氣驗證；供電／啟動電流、感測器輸出電位、LCD 控制晶片與接腳、GPIO 配置、繼電器模組負載適用性及獨立停泵保護仍待確認。完整紀錄見 [硬體實物盤點](docs/hardware.md)；接腳與訊號矩陣見 [接線盤點表](docs/wiring.md)；後續檢查順序與量測表見 [安全關卡](docs/safety-gates.md) 與 [校正程序](docs/calibration-protocol.md)。目前沒有實體安全關卡或校正通過紀錄。整體設計與任務順序見 [總實作計畫](docs/superpowers/plans/2026-11-21-aiot-water-dispenser-implementation.md) 和 [Phase 0 硬體盤點任務](docs/superpowers/plans/2026-11-21-00-foundation.md)。
 
 ## 文件與模組
 

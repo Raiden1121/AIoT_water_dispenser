@@ -6,13 +6,13 @@
 
 | Phase | 詳細計畫 | 交付目標 | 目前狀態 |
 | --- | --- | --- | --- |
-| 0 | [現況、實物盤點與安全關卡](superpowers/plans/2026-11-21-00-foundation.md) | 新版文件入口、器材規格與安全驗收準備 | 部分完成：P0-T01 完成；P0-T02 盤點表已建但實物待確認；P0-T03 程序文件完成，實體關卡尚未測試 |
+| 0 | [現況、實物盤點與安全關卡](superpowers/plans/2026-11-21-00-foundation.md) | 新版文件入口、器材規格與安全驗收準備 | 部分完成：P0-T01 完成；P0-T02 已記錄使用者回報持有的 10 項設備，實物規格／量測與腳位仍待確認；P0-T03 程序文件完成，實體關卡尚未測試 |
 | 1 | [人臉辨識與穩定身分](superpowers/plans/2026-11-21-01-identity.md) | 沿用 YuNet + SFace，建立可供控制使用的有效 `user_id` | 已完成（MacBook 軟體與暫存 DB 驗證；Pi 相容性尚未驗證） |
 | 2 | [飲水紀錄資料庫](superpowers/plans/2026-11-21-02-data.md) | 使用者、冪等出水事件、異常與統計 | 軟體 Tasks 已完成（MacBook／暫存 SQLite）；Pi 部署與正式資料庫尚未驗證 |
 | 3 | [Mock Hardware 與控制狀態機](superpowers/plans/2026-11-21-03-simulated-control.md) | 無實體硬體也可重播控制流程與安全故障 | 軟體 Tasks 完成（MacBook／Mock）；Real Hardware 與 Pi 尚未驗證 |
 | 4 | [FastAPI 與網頁](superpowers/plans/2026-11-21-04-web.md) | 本人與管理員唯讀查詢及設備狀態 | 軟體 Tasks 已完成：P4-T01／T02／T03；Pi 實機部署與區網驗收仍待 Phase 5／8 |
 | 5 | [Raspberry Pi 5 部署](superpowers/plans/2026-11-21-05-pi-deployment.md) | Pi OS、OpenCV／ONNX、相機效能與自動啟動驗證 | 待確認：Pi 與實際 USB Camera 的驗收條件尚未記錄 |
-| 6 | [感測器與硬體控制](superpowers/plans/2026-11-21-06-hardware.md) | 硬體停泵、E18、PIR、HC-SR04、YF-S401 與 LCD | 硬體阻塞：板型、電氣規格及安全開關尚待確認 |
+| 6 | [感測器與硬體控制](superpowers/plans/2026-11-21-06-hardware.md) | 硬體停泵、E18、PIR、HC-SR04、YF-S401 與 LCD | 硬體阻塞：已回報持有 FL-3FF-S-Z 繼電器模組；板型、控制相容性、馬達負載額定及獨立停泵安全仍待驗證 |
 | 7 | [完整系統整合](superpowers/plans/2026-11-21-07-integration.md) | 辨識、出水、紀錄、LCD、網頁與故障恢復串接 | 硬體阻塞：須待 Pi 部署及 Phase 6 實體介面完成 |
 | 8 | [測試、帶水驗收與期末 Demo](superpowers/plans/2026-11-21-08-acceptance-demo.md) | 故障矩陣、校正證據、最終展示腳本 | 硬體阻塞：須待整合、安全關卡與帶水測試 |
 
@@ -21,7 +21,7 @@
 | Task | 工作項目 | 狀態 | 證據或阻塞 |
 | --- | --- | --- | --- |
 | P0-T01 | 更新現況與新版設計入口 | 已完成 | 首頁、架構、roadmap 與舊 spec 入口已更新；連結及文件差異檢查通過。 |
-| P0-T02 | 實物、電氣規格與腳位盤點 | 待確認 | 已建立 [硬體實物盤點](hardware.md) 與 [GPIO／訊號矩陣](wiring.md)；實物型號、資料表、板背照片、供電與輸入電位量測、Pi pinout 核對及無衝突腳位分配尚未提供／驗證，未達電氣放行條件。 |
+| P0-T02 | 實物、電氣規格與腳位盤點 | 待確認 | 已建立 [硬體實物盤點](hardware.md) 與 [GPIO／訊號矩陣](wiring.md)；使用者於 2026-11-24 回報持有 10 項設備並提供 FL-3FF-S-Z 型號。各板背／標籤照片、資料表、供電與輸入電位量測、Pi pinout 核對及無衝突腳位分配仍待完成，未達電氣放行條件。 |
 | P0-T03 | 安全關卡與校正程序 | 已完成（程序文件） | 已建立 [安全關卡](safety-gates.md) 與 [校正程序／空表](calibration-protocol.md)；沒有實物電氣、假負載或帶水量測結果，G0–G3 均未放行，實際讀值將另記於後續建立的 `docs/calibration.md`。 |
 | P1-T01 | 穩定人臉識別介面 | 已完成 | 新增唯讀 Face Store 與 `IdentityObservation`；單人結果以 `people.id` 輸出，Unknown／多人／無臉無有效 ID；7 項新辨識介面測試及 9 項辨識回歸測試通過。 |
 | P1-T02 | 使用者資料庫 v1 | 已完成 | 新增獨立 app DB v1 migration、Argon2id helper 與暫存 DB 測試；7 項 API 測試及 23 項整體測試通過，未建立正式 DB 或觸碰私人臉部 DB。 |
@@ -38,7 +38,7 @@
 | P5-T01 | Pi OS 與套件相容性 | 待確認 | Pi 5 可用狀態、OS 版本與套件組合尚未記錄。 |
 | P5-T02 | USB Camera、無頭辨識與效能 | 待確認 | 依賴 P5-T01，並須在 Pi 和實際 USB Camera 上量測。 |
 | P5-T03 | 自動啟動與重新啟動安全 | 待確認 | 依賴可執行控制／Web 服務及 Pi 部署環境。 |
-| P6-T01 | 馬達電源與獨立停泵硬體 | 硬體阻塞 | 尚未確認 5V 泵電流、驅動／電源開關、保護元件、監督器與實體停泵器材。 |
+| P6-T01 | 馬達電源與獨立停泵硬體 | 硬體阻塞 | 使用者回報已有 FL-3FF-S-Z 繼電器模組 ×1；其完整板型、3.3V 控制相容性、DC 馬達啟動負載與失電預設未確認。泵電流、獨立逾時監督、實體停泵與保護元件仍待驗證／補齊。 |
 | P6-T02 | E18、PIR 與 HC-SR04 實體輸入 | 硬體阻塞 | 感測器實際板型、輸出電位、分壓／轉換方式及固定杯架回波尚未驗證。 |
 | P6-T03 | YF-S401 脈波與流量校正 | 硬體阻塞 | 供電、脈波輸出、有效流量範圍及量杯校正資料尚未確認。 |
 | P6-T04 | Real Pump Port 與監督脈波 | 硬體阻塞 | 依賴 P6-T01 的獨立硬體切斷測試；尚無經驗證的 GPIO 開關介面。 |
