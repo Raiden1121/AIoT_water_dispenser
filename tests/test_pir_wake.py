@@ -1,0 +1,65 @@
+import unittest
+import sys
+from types import ModuleType
+from unittest.mock import patch
+
+from raspberry_pi.recognition.pir_wake import PirInput, PirWakeTimer
+
+
+class PirWakeTimerTests(unittest.TestCase):
+    def test_waits_for_motion_then_stays_active_until_thirty_seconds_after_low(self):
+        timer = PirWakeTimer(hold_seconds=30)
+
+        self.assertFalse(timer.update(False, 0.0))
+        self.assertTrue(timer.update(True, 1.0))
+        self.assertTrue(timer.update(True, 10.0))
+        self.assertTrue(timer.update(False, 20.0))
+        self.assertTrue(timer.update(False, 49.9))
+        self.assertFalse(timer.update(False, 50.0))
+
+    def test_new_motion_cancels_pending_shutdown(self):
+        timer = PirWakeTimer(hold_seconds=30)
+
+        self.assertTrue(timer.update(True, 1.0))
+        self.assertTrue(timer.update(False, 2.0))
+        self.assertTrue(timer.update(True, 29.0))
+        self.assertTrue(timer.update(False, 30.0))
+        self.assertTrue(timer.update(False, 59.9))
+        self.assertFalse(timer.update(False, 60.0))
+
+    def test_rejects_invalid_hold_time(self):
+        with self.assertRaises(ValueError):
+            PirWakeTimer(hold_seconds=0)
+
+
+class PirInputTests(unittest.TestCase):
+    def test_reads_active_high_gpio_and_closes_device(self):
+        class FakeDevice:
+            value = 0
+            closed = False
+
+            def close(self):
+                self.closed = True
+
+        device = FakeDevice()
+        calls = []
+        fake_gpiozero = ModuleType("gpiozero")
+
+        def make_device(pin, *, pull_up):
+            calls.append((pin, pull_up))
+            return device
+
+        fake_gpiozero.DigitalInputDevice = make_device
+        with patch.dict(sys.modules, {"gpiozero": fake_gpiozero}):
+            sensor = PirInput(27)
+            self.assertFalse(sensor.read_pir_motion())
+            device.value = 1
+            self.assertTrue(sensor.read_pir_motion())
+            sensor.close()
+
+        self.assertEqual(calls, [(27, False)])
+        self.assertTrue(device.closed)
+
+
+if __name__ == "__main__":
+    unittest.main()

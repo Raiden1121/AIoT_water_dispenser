@@ -1,0 +1,113 @@
+"""Display the Pi recognition feed on the tested 240x320 SPI framebuffer."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from collections.abc import Sequence
+
+import cv2
+import numpy as np
+
+
+LCD_WIDTH = 240
+LCD_HEIGHT = 320
+
+
+@dataclass(frozen=True, slots=True)
+class FaceOverlay:
+    box: tuple[float, float, float, float]
+    name: str
+    known: bool
+
+
+def orient_pi_frame(frame_bgr: np.ndarray) -> np.ndarray:
+    """Present upright faces to YuNet for this Pi Cam mount and LCD."""
+    return np.ascontiguousarray(np.flipud(np.rot90(frame_bgr, 1)))
+
+
+def encode_st7789v_rgb565(frame_bgr: np.ndarray) -> bytes:
+    """Compensate the tested panel's inversion and red/blue swap."""
+    if frame_bgr.ndim != 3 or frame_bgr.shape[2] != 3 or frame_bgr.dtype != np.uint8:
+        raise ValueError("LCD 影格必須是 uint8 BGR 三通道")
+    red = (255 - frame_bgr[:, :, 0]).astype(np.uint16)
+    green = (255 - frame_bgr[:, :, 1]).astype(np.uint16)
+    blue = (255 - frame_bgr[:, :, 2]).astype(np.uint16)
+    pixels = ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
+    return pixels.astype("<u2").tobytes()
+
+
+class LcdDisplay:
+    """One owner of the known fb_st7789v RGB565 framebuffer."""
+
+    def __init__(
+        self,
+        *,
+        fb_path: str | Path = "/dev/fb0",
+        sysfs_path: str | Path = "/sys/class/graphics/fb0",
+        tty_path: str | Path = "/dev/tty7",
+    ) -> None:
+        sysfs = Path(sysfs_path)
+        name = (sysfs / "name").read_text().strip()
+        size = (sysfs / "virtual_size").read_text().strip()
+        bits = (sysfs / "bits_per_pixel").read_text().strip()
+        if name != "fb_st7789v":
+            raise ValueError(f"LCD 驅動應為 fb_st7789v，目前是 {name}")
+        if size != "240,320":
+            raise ValueError(f"LCD 尺寸應為 240x320，目前是 {size}")
+        if bits != "16":
+            raise ValueError(f"LCD 像素格式應為 16 bpp，目前是 {bits}")
+        self._fb = open(fb_path, "wb", buffering=0)
+        try:
+            with open(tty_path, "wb", buffering=0) as tty:
+                tty.write(b"\x1b[?25l")
+        except OSError:
+            pass  # The framebuffer still works without access to the console cursor.
+
+    def show(
+        self,
+        frame_bgr: np.ndarray,
+        faces: Sequence[FaceOverlay],
+        status: str,
+    ) -> None:
+        if frame_bgr.ndim != 3 or frame_bgr.shape[2] != 3 or frame_bgr.dtype != np.uint8:
+            raise ValueError("LCD 影格必須是 uint8 BGR 三通道")
+        height, width = frame_bgr.shape[:2]
+        if width == 0 or height == 0:
+            raise ValueError("LCD 影格尺寸不可為零")
+        view = cv2.resize(frame_bgr, (LCD_WIDTH, LCD_HEIGHT), interpolation=cv2.INTER_AREA)
+        scale_x = LCD_WIDTH / width
+        scale_y = LCD_HEIGHT / height
+
+        for face in faces:
+            x, y, box_width, box_height = face.box
+            x1 = max(0, min(LCD_WIDTH - 1, round(x * scale_x)))
+            y1 = max(0, min(LCD_HEIGHT - 1, round(y * scale_y)))
+            x2 = max(x1 + 1, min(LCD_WIDTH - 1, round((x + box_width) * scale_x)))
+            y2 = max(y1 + 1, min(LCD_HEIGHT - 1, round((y + box_height) * scale_y)))
+            color = (0, 255, 0) if face.known else (0, 0, 255)
+            cv2.rectangle(view, (x1, y1), (x2, y2), color, 2)
+            label_y = max(35, y1 - 5)
+            cv2.putText(view, face.name, (x1, label_y), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.5, color, 2, cv2.LINE_AA)
+
+        cv2.rectangle(view, (0, 0), (LCD_WIDTH - 1, 25), (0, 0, 0), -1)
+        cv2.putText(view, status, (6, 18), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.48, (255, 255, 255), 1, cv2.LINE_AA)
+        # This panel scans the raw framebuffer 180° from its physical upright view.
+        # Rotate only after drawing, so YuNet sees upright faces and labels read upright.
+        self._fb.seek(0)
+        written = self._fb.write(encode_st7789v_rgb565(cv2.rotate(view, cv2.ROTATE_180)))
+        if written != LCD_WIDTH * LCD_HEIGHT * 2:
+            raise OSError(f"LCD 影格寫入不足：{written} bytes")
+
+    def show_blank(self, status: str) -> None:
+        self.show(np.zeros((LCD_HEIGHT, LCD_WIDTH, 3), dtype=np.uint8), [], status)
+
+    def close(self) -> None:
+        self._fb.close()
+
+    def __enter__(self) -> LcdDisplay:
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb) -> None:
+        self.close()

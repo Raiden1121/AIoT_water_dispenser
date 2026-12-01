@@ -47,22 +47,82 @@ python raspberry_pi/recognition/live_recognize.py --camera 0
 - `recognize_photo.py`：使用一張照片測試辨識結果。
 - [Mac 照片註冊與辨識說明](README_photo_mac.md)：照片格式、註冊和單張照片測試流程。
 
-## 搬到 Raspberry Pi 5
+## Raspberry Pi 5 即時辨識
 
 將下列檔案放到 Pi 的同一個 `raspberry_pi/recognition/` 目錄結構：
 
-- `live_recognize.py`、`face_photo_utils.py`
+- `live_recognize.py`、`lcd_display.py`、`pir_wake.py`、`recognition_handoff.py`、`face_photo_utils.py`、`face_store.py`、`identity.py`
 - `models/face_detection_yunet_2023mar.onnx`
 - `models/face_recognition_sface_2021dec.onnx`
 - 私人資料庫 `data/faces_sface.sqlite3`
 
-在 Pi 上安裝支援 `cv2.FaceDetectorYN` 與 `cv2.FaceRecognizerSF` 的 OpenCV 版本，先用下列命令確認相機 index，再調整解析度或辨識門檻：
+在 Pi 上安裝支援 `cv2.FaceDetectorYN` 與 `cv2.FaceRecognizerSF` 的 OpenCV 版本。USB Camera 可使用 OpenCV backend；CSI 排線相機使用系統 Python 已安裝的 Picamera2：
 
 ```bash
-python raspberry_pi/recognition/live_recognize.py --camera 0 --width 640 --height 480
+python3 live_recognize.py \
+  --camera-backend picamera2 \
+  --camera 0 \
+  --width 640 \
+  --height 480 \
+  --headless
 ```
 
-Linux 使用 OpenCV 預設攝影機 backend；Mac 使用 AVFoundation。Pi 的 USB 攝影機通常從 index `0` 開始，實際 index 依接線與系統裝置順序確認。Pi 上的 Python/OpenCV 相容性和相機效能尚須在實際設備驗收；Mac 測試結果不代表 Pi 硬體驗收完成。
+- `--camera-backend picamera2` 使用 CSI 相機的 libcamera 擷取；`--camera` 是 Picamera2 相機 index。`--headless` 不開 Qt／OpenCV 視窗，辨識狀態變化會輸出到終端，適用 SSH 或未登入桌面的環境。
+- USB Camera 可省略 `--camera-backend`，沿用 OpenCV 預設 backend；Mac 使用 AVFoundation。照片和影片不會存檔；註冊資料仍由既有唯讀 SQLite 載入。Pi 上的相機效能和辨識效果須在實際設備確認。
+
+### Pi Cam 畫面與 SPI LCD 人臉辨識展示
+
+目前接好的 LCD 使用 `fb_st7789v` 240×320／16 bpp framebuffer；`--lcd` 會在同一程序取得 Pi Cam 影格、執行 YuNet＋SFace、顯示人臉框與姓名或 `Unknown`。無臉與多人時不保留上一人的姓名。這是**手動啟動的展示模式**，不會控制水泵，也不會儲存照片或影片。
+
+若仍在執行先前的臨時相機預覽，先在 Pi 上停止它，再啟動辨識；相機不能讓兩個程序同時獨占：
+
+```bash
+kill "$(cat /tmp/pi_cam_lcd_preview.pid)"
+cd ~/workspace/aiot-recognition
+python3 live_recognize.py --camera-backend picamera2 --camera 0 --lcd --width 640 --height 480
+```
+
+按 Ctrl+C 結束並釋放相機。`--lcd` 與 `--headless` 不能同時使用；如果 framebuffer 的驅動、解析度或色深與上述實測設定不符，程式會報錯退出。LCD 仍可能有先前觀察到的少量水平撕裂，實際辨識更新率和顯示效果需以 Pi 真機測試為準。
+
+若透過 SSH 讓展示在登出後繼續執行，可在上述目錄改用背景模式；停止時使用紀錄的 PID：
+
+```bash
+nohup python3 -u live_recognize.py --camera-backend picamera2 --camera 0 --lcd --width 640 --height 480 </dev/null >/tmp/pi_face_lcd.log 2>&1 &
+echo $! > /tmp/pi_face_lcd.pid
+kill "$(cat /tmp/pi_face_lcd.pid)"
+```
+
+此台實體 LCD 會把 framebuffer 的方向旋轉 180°；程式先把相機影格轉成適合 YuNet 辨識的正向，再於寫入 LCD 前旋轉已標註的畫面。2026-12-01 已在 Pi 上確認鏡頭正放時，畫面、人臉框及文字方向正常。
+
+### PIR 感測到移動後才啟動辨識
+
+照片中的三腳、兩顆橘色旋鈕的板子屬 PIR 人體移動感測器，與圓柱形 E18-D80NK 反射式感測器不同。此模式把 PIR 當作**喚醒提示**；它不辨識人，也不授權出水。以下接線是本次使用者回報的配置，必須以實物板上 `VCC`、`OUT`、`GND` 標示核對，不依板子的左右位置猜腳位。
+
+| PIR 接點 | Pi 5 實體接腳 | 用途／啟用條件 |
+| :--- | :--- | :--- |
+| VCC | Pin 2 | 5V 供電；先核對板上標示與實物規格 |
+| OUT | Pin 13 | GPIO27／BCM27 輸入；接回 Pi 前須量測對 GND 的最高電壓 ≤3.3V |
+| GND | Pin 14 | GND；與 Pi 共地 |
+
+目前使用者尚未量測 OUT 電壓。2026-12-01 曾在 Pi 上短時間試跑，GPIO27 於後續兩分鐘取樣均為高電位，但**數位高低讀值不能確認實際電壓，電氣相容性仍待驗證**。量測時先關機並從 Pi GPIO 拔下 OUT，只保留 PIR 供電與共地；重新通電後量測上電初期、無動作與觸發時的 OUT 對 GND 電壓。若高於 3.3V，須先完成相容的電位轉換，不能直接接 Pi GPIO。
+
+驗證完成後，在 Pi 的辨識工作目錄手動啟動；`--pir-gpio` 使用 BCM 編號：
+
+```bash
+cd ~/workspace/aiot-recognition
+python3 live_recognize.py \
+  --camera-backend picamera2 --camera 0 --lcd \
+  --width 640 --height 480 \
+  --pir-gpio 27 --pir-hold-seconds 30 --recognized-hold-seconds 5
+```
+
+待機時 LCD 顯示 `Waiting for motion`，相機不開啟。PIR 輸出高電位時開相機並顯示即時人臉框／姓名。相同單臉、相同 `people.id` 經兩次有效比對後，若再維持 5 秒且期間沒有無臉、多人、Unknown 或換人，程式會清除即時身分觀測、釋放相機，LCD 顯示 `Waiting for water stop`。此時即使 PIR 持續高電位也不會重新開相機。若一直未辨識成功，則仍於 PIR 回到低電位後保持 30 秒才關相機；板上延遲旋鈕會影響這段時間的起點。
+
+出水控制尚未完成。展示時，在**另一個連到 Pi 的 SSH 終端**執行程式啟動時印出的 `kill -USR1 <PID>`，模擬「出水結束」。只有進入 `Waiting for water stop` 後送出的命令有效；恢復後會重新依 PIR 判斷，若 GPIO27 仍是高電位，會立即再次開相機。這個命令不會啟動或停止水泵。按 Ctrl+C 可停止並清理資源；PIR 或相機讀取故障會顯示錯誤並退出。
+
+未加 `--pir-gpio` 時仍是原本的持續辨識模式。PIR 待機及辨識完成後的等待可降低相機負載；若 PIR 長時間保持觸發且一直沒有有效辨識，相機仍會持續運作，須觀察 Pi 溫度。
+
+2026-12-01 Pi 試跑時，辨識完成與手動恢復的兩輪畫面皆已由使用者確認；但無人辨識時 GPIO27 仍持續讀到高電位，背景程序曾讓 Pi 升至 59.3°C，因此已停止背景程序。要長時間無人值守前，須先查明 PIR 持續高電位的原因，並量測 OUT 對 GND 電壓；目前程式只部署在 Pi，沒有設定開機自啟。
 
 ## 與飲水控制專案的界線
 

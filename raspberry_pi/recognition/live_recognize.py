@@ -6,9 +6,12 @@ from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 import math
+import os
 from pathlib import Path
+import signal
 import sys
 import time
+from typing import Protocol
 
 import cv2
 import numpy as np
@@ -16,6 +19,9 @@ import numpy as np
 if __package__:
     from .face_photo_utils import DB_PATH, load_models
     from .face_store import RegisteredPerson, load_registered_people
+    from .lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
+    from .pir_wake import PirInput, PirWakeTimer
+    from .recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
     from .identity import (
         AMBIGUITY_MARGIN,
         DEFAULT_THRESHOLD,
@@ -27,6 +33,9 @@ if __package__:
 else:  # Support ``python live_recognize.py`` from the recognition directory.
     from face_photo_utils import DB_PATH, load_models
     from face_store import RegisteredPerson, load_registered_people
+    from lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
+    from pir_wake import PirInput, PirWakeTimer
+    from recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
     from identity import (
         AMBIGUITY_MARGIN,
         DEFAULT_THRESHOLD,
@@ -40,6 +49,75 @@ else:  # Support ``python live_recognize.py`` from the recognition directory.
 UNKNOWN = "Unknown"
 HISTORY_SIZE = 5
 STABLE_VOTES = 2
+
+
+class CameraSource(Protocol):
+    """Small common interface for OpenCV and Picamera2 frame sources."""
+
+    def read(self) -> tuple[bool, np.ndarray | None]: ...
+
+    def release(self) -> None: ...
+
+
+class Picamera2Source:
+    """Capture CSI frames from libcamera while keeping OpenCV's BGR contract."""
+
+    def __init__(self, camera_index: int, width: int, height: int):
+        try:
+            from picamera2 import Picamera2
+        except ImportError as exc:
+            raise RuntimeError(
+                "找不到 Picamera2；請在 Raspberry Pi 的系統 Python 安裝並確認可匯入。"
+            ) from exc
+
+        cameras = Picamera2.global_camera_info()
+        if camera_index >= len(cameras):
+            raise RuntimeError(
+                f"Picamera2 找不到相機 index={camera_index}；目前偵測到 {len(cameras)} 台。"
+            )
+
+        self.camera_name = str(cameras[camera_index].get("Model", "CSI camera"))
+        self._camera = None
+        self._started = False
+        try:
+            self._camera = Picamera2(camera_num=camera_index)
+            configuration = self._camera.create_video_configuration(
+                main={"size": (width, height), "format": "RGB888"},
+                buffer_count=4,
+                queue=False,
+            )
+            self._camera.configure(configuration)
+            self._camera.start()
+            self._started = True
+        except Exception as exc:
+            self.release()
+            raise RuntimeError(
+                f"無法啟動 Picamera2 index={camera_index}：{exc}"
+            ) from exc
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        if not self._started or self._camera is None:
+            return False, None
+        try:
+            # Picamera2's RGB888 array layout is BGR, matching OpenCV's frame contract.
+            frame = self._camera.capture_array("main")
+        except Exception as exc:
+            raise RuntimeError(f"Picamera2 擷取影格失敗：{exc}") from exc
+        if frame is None or frame.ndim != 3 or frame.shape[2] != 3:
+            return False, None
+        return True, frame
+
+    def release(self) -> None:
+        if self._camera is None:
+            return
+        camera = self._camera
+        self._camera = None
+        try:
+            if self._started:
+                camera.stop()
+        finally:
+            self._started = False
+            camera.close()
 
 
 def load_registered_features(database_path: Path = DB_PATH) -> dict[str, list[np.ndarray]]:
@@ -165,8 +243,41 @@ class FaceTracker:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="使用 Mac 或 USB 攝影機即時辨識已註冊人臉")
+    parser = argparse.ArgumentParser(description="使用攝影機即時辨識已註冊人臉")
     parser.add_argument("--camera", type=int, default=0, help="攝影機 index，預設 0")
+    parser.add_argument(
+        "--camera-backend",
+        choices=("opencv", "picamera2"),
+        default="opencv",
+        help="影格來源；Pi 排線相機使用 picamera2，預設 opencv",
+    )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="不開 OpenCV 視窗；在終端輸出身分狀態，適用 SSH／無桌面環境",
+    )
+    parser.add_argument(
+        "--lcd",
+        action="store_true",
+        help="在已驗證的 240x320 SPI LCD 上顯示相機畫面與辨識結果",
+    )
+    parser.add_argument(
+        "--pir-gpio",
+        type=int,
+        help="啟用 PIR 待機喚醒；填 BCM GPIO 編號，例如 27（實體 Pin 13）",
+    )
+    parser.add_argument(
+        "--pir-hold-seconds",
+        type=float,
+        default=30.0,
+        help="PIR 回到低電位後維持相機開啟的秒數，預設 30",
+    )
+    parser.add_argument(
+        "--recognized-hold-seconds",
+        type=float,
+        default=5.0,
+        help="PIR 模式下辨識到同一位已註冊者後繼續確認的秒數，預設 5",
+    )
     parser.add_argument(
         "--threshold",
         type=float,
@@ -194,12 +305,33 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--detect-threshold 必須介於 0 與 1")
     if args.width < 1 or args.height < 1:
         parser.error("--width 和 --height 必須大於 0")
+    if args.camera < 0:
+        parser.error("--camera 必須是非負 index")
     if args.recognition_interval < 1:
         parser.error("--recognition-interval 必須大於 0")
+    if args.pir_gpio is not None and not 0 <= args.pir_gpio <= 27:
+        parser.error("--pir-gpio 必須是 0 到 27 的 BCM GPIO 編號")
+    if not math.isfinite(args.pir_hold_seconds) or args.pir_hold_seconds <= 0:
+        parser.error("PIR 保持時間必須大於 0")
+    if not math.isfinite(args.recognized_hold_seconds) or args.recognized_hold_seconds <= 0:
+        parser.error("辨識保持時間必須大於 0")
+    if args.lcd and args.camera_backend != "picamera2":
+        parser.error("--lcd 目前僅支援 --camera-backend picamera2")
+    if args.lcd and args.headless:
+        parser.error("--lcd 與 --headless 只能擇一")
     return args
 
 
-def open_camera(camera_index: int, width: int, height: int) -> tuple[cv2.VideoCapture, str]:
+def open_camera(
+    camera_index: int,
+    width: int,
+    height: int,
+    camera_backend: str = "opencv",
+) -> tuple[CameraSource, str]:
+    if camera_backend == "picamera2":
+        camera = Picamera2Source(camera_index, width, height)
+        return camera, f"Picamera2 {camera.camera_name}"
+
     is_macos = sys.platform == "darwin"
     backend = cv2.CAP_AVFOUNDATION if is_macos else cv2.CAP_ANY
     camera = cv2.VideoCapture(camera_index, backend)
@@ -322,6 +454,7 @@ def main(
     argv: list[str] | None = None,
     *,
     observation_sink: Callable[[IdentityObservation], None] | None = None,
+    handoff_sink: Callable[[RecognitionHandoff], None] | None = None,
 ) -> int:
     """Run the existing GUI CLI and optionally publish fail-closed frame observations.
 
@@ -343,29 +476,159 @@ def main(
         print(f"[ERROR] YuNet/SFace 模型載入失敗：{exc}", file=sys.stderr)
         return 1
 
-    try:
-        camera, camera_name = open_camera(args.camera, args.width, args.height)
-    except (RuntimeError, cv2.error) as exc:
-        print(f"[ERROR] {exc}", file=sys.stderr)
-        return 1
+    lcd: LcdDisplay | None = None
+    if args.lcd:
+        try:
+            lcd = LcdDisplay()
+        except (OSError, ValueError) as exc:
+            print(f"[ERROR] 無法開啟 LCD：{exc}", file=sys.stderr)
+            return 1
+
+    pir: PirInput | None = None
+    wake_timer: PirWakeTimer | None = None
+    handoff_gate: RecognitionHandoffGate | None = None
+    if args.pir_gpio is not None:
+        try:
+            pir = PirInput(args.pir_gpio)
+            wake_timer = PirWakeTimer(args.pir_hold_seconds)
+            handoff_gate = RecognitionHandoffGate(args.recognized_hold_seconds)
+        except Exception as exc:
+            if lcd is not None:
+                lcd.close()
+            print(f"[ERROR] 無法開啟 PIR GPIO：{exc}", file=sys.stderr)
+            return 1
+
+    camera: CameraSource | None = None
+    camera_name = ""
+    if pir is None:
+        try:
+            camera, camera_name = open_camera(
+                args.camera, args.width, args.height, args.camera_backend
+            )
+        except (RuntimeError, cv2.error) as exc:
+            if lcd is not None:
+                lcd.close()
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 1
 
     tracker = FaceTracker()
     window_name = "YuNet + SFace Live Recognition"
     fps = 0.0
     failed_reads = 0
     exit_code = 0
+    resume_requested = False
+    previous_resume_handler = None
+    last_headless_status: str | None = None
     print(
         f"已載入 {len(registered)} 位使用者、"
         f"{sum(len(person.features) for person in registered.values())} 筆人臉特徵"
     )
 
     try:
-        cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+        if handoff_gate is not None:
+            def request_resume(_signal_number, _frame) -> None:
+                nonlocal resume_requested
+                if handoff_gate.waiting_for_dispense:
+                    resume_requested = True
+
+            previous_resume_handler = signal.signal(signal.SIGUSR1, request_resume)
+            print(f"辨識程序 PID={os.getpid()}；出水結束模擬命令：kill -USR1 {os.getpid()}", flush=True)
+        if not args.headless and lcd is None:
+            cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+        if pir is not None and lcd is not None:
+            lcd.show_blank("Waiting for motion")
         while True:
+            if pir is not None:
+                assert handoff_gate is not None
+                if handoff_gate.waiting_for_dispense:
+                    if resume_requested:
+                        handoff_gate.resume_after_dispense()
+                        resume_requested = False
+                        wake_timer = PirWakeTimer(args.pir_hold_seconds)
+                        if lcd is not None:
+                            lcd.show_blank("Waiting for motion")
+                    else:
+                        time.sleep(0.1)
+                        continue
+                try:
+                    motion = pir.read_pir_motion()
+                    if motion is None:
+                        raise RuntimeError("PIR 訊號無法讀取")
+                    assert wake_timer is not None
+                    should_run = wake_timer.update(motion, time.monotonic())
+                except Exception as exc:
+                    print(f"[ERROR] PIR 讀取失敗：{exc}", file=sys.stderr)
+                    exit_code = 1
+                    if observation_sink is not None:
+                        observation_sink(
+                            make_identity_observation(
+                                {}, face_count=0, observed_monotonic=time.monotonic(),
+                                camera_error=True,
+                            )
+                        )
+                    if lcd is not None:
+                        lcd.show_blank("PIR error")
+                    break
+                if not should_run:
+                    if camera is not None:
+                        if observation_sink is not None:
+                            observation_sink(
+                                make_identity_observation(
+                                    {}, face_count=0, observed_monotonic=time.monotonic()
+                                )
+                            )
+                        closing_camera = camera
+                        camera = None
+                        try:
+                            closing_camera.release()
+                        except Exception as exc:
+                            print(f"[ERROR] 無法釋放攝影機：{exc}", file=sys.stderr)
+                            exit_code = 1
+                            break
+                        tracker = FaceTracker()
+                        handoff_gate.cancel_candidate()
+                        if lcd is not None:
+                            lcd.show_blank("Waiting for motion")
+                    if not args.headless and lcd is None:
+                        key = cv2.waitKey(1) & 0xFF
+                        if key in (ord("q"), ord("Q"), 27):
+                            break
+                    time.sleep(0.1)
+                    continue
+                if camera is None:
+                    try:
+                        camera, camera_name = open_camera(
+                            args.camera, args.width, args.height, args.camera_backend
+                        )
+                    except (RuntimeError, cv2.error) as exc:
+                        print(f"[ERROR] {exc}", file=sys.stderr)
+                        if lcd is not None:
+                            lcd.show_blank("Camera error")
+                        exit_code = 1
+                        break
+                    tracker = FaceTracker()
+                    handoff_gate.cancel_candidate()
+                    failed_reads = 0
             frame_started = time.perf_counter()
-            ok, frame = camera.read()
+            try:
+                ok, frame = camera.read()
+            except Exception as exc:
+                print(f"[ERROR] {exc}", file=sys.stderr)
+                if observation_sink is not None:
+                    observation_sink(
+                        make_identity_observation(
+                            {}, face_count=0, observed_monotonic=time.monotonic(), camera_error=True
+                        )
+                    )
+                if lcd is not None:
+                    lcd.show_blank("Camera error")
+                exit_code = 1
+                break
             if not ok or frame is None:
                 failed_reads += 1
+                if handoff_gate is not None:
+                    handoff_gate.cancel_candidate()
+                    tracker = FaceTracker()
                 if observation_sink is not None:
                     observation_sink(
                         make_identity_observation(
@@ -374,11 +637,15 @@ def main(
                     )
                 if failed_reads >= 5:
                     print("[ERROR] 無法從攝影機讀取影格；請確認攝影機連線與權限。", file=sys.stderr)
+                    if lcd is not None:
+                        lcd.show_blank("Camera error")
                     exit_code = 1
                     break
                 continue
             failed_reads = 0
             captured_monotonic = time.monotonic()
+            if lcd is not None:
+                frame = orient_pi_frame(frame)
 
             image_height, image_width = frame.shape[:2]
             detector.setInputSize((image_width, image_height))
@@ -386,6 +653,8 @@ def main(
                 _, faces = detector.detect(frame)
             except cv2.error as exc:
                 print(f"[ERROR] YuNet 人臉偵測失敗：{exc}", file=sys.stderr)
+                if lcd is not None:
+                    lcd.show_blank("Recognition error")
                 if observation_sink is not None:
                     observation_sink(
                         make_identity_observation(
@@ -401,6 +670,8 @@ def main(
             boxes = [tuple(float(value) for value in face[:4]) for face in face_list]
             tracks = tracker.update(boxes)
             frame_scores: dict[int, float] | None = None
+            handoff_scored = False
+            handoff_person_id: int | None = None
 
             for face, track in zip(face_list, tracks):
                 if track.frames_until_recognition > 0:
@@ -420,8 +691,13 @@ def main(
                     name = registered[person_id].name if person_id is not None else UNKNOWN
                     similarity_for_display = similarity if similarity is not None else -1.0
                     track.smoother.observe(name, similarity_for_display)
+                    if handoff_gate is not None and len(face_list) == 1:
+                        handoff_scored = True
+                        handoff_person_id = person_id
                 except (cv2.error, ValueError) as exc:
                     print(f"[WARN] 無法完成一張臉的 SFace 比對：{exc}", file=sys.stderr)
+                    if handoff_gate is not None and len(face_list) == 1:
+                        handoff_scored = True
 
             if observation_sink is not None and (
                 len(face_list) != 1 or frame_scores is not None
@@ -439,20 +715,133 @@ def main(
             elapsed = max(time.perf_counter() - frame_started, 1e-6)
             instant_fps = 1.0 / elapsed
             fps = instant_fps if fps == 0 else fps * 0.85 + instant_fps * 0.15
-            draw_frame(frame, faces, tracks, camera_name, fps, len(registered))
-            cv2.imshow(window_name, frame)
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), ord("Q"), 27):
-                break
-    except cv2.error as exc:
-        print(f"[ERROR] 無法顯示攝影機視窗：{exc}", file=sys.stderr)
-        return 1
+            if lcd is not None:
+                if len(face_list) == 0:
+                    status = "No face"
+                    overlays: list[FaceOverlay] = []
+                    tracker = FaceTracker()
+                elif len(face_list) > 1:
+                    status = "Multiple faces"
+                    overlays = []
+                    tracker = FaceTracker()
+                else:
+                    track = tracks[0]
+                    status = track.smoother.name
+                    overlays = [FaceOverlay(boxes[0], status, status != UNKNOWN)]
+                lcd.show(frame, overlays, status)
+            elif args.headless:
+                if not tracks:
+                    status = "No face"
+                elif len(tracks) > 1:
+                    status = "Multiple faces"
+                else:
+                    track = tracks[0]
+                    status = track.smoother.name
+                    if status != UNKNOWN and track.smoother.similarity is not None:
+                        status += f" ({track.smoother.similarity:.2f})"
+                if status != last_headless_status:
+                    print(f"[辨識] {status}", flush=True)
+                    last_headless_status = status
+            else:
+                draw_frame(frame, faces, tracks, camera_name, fps, len(registered))
+                cv2.imshow(window_name, frame)
+                key = cv2.waitKey(1) & 0xFF
+                if key in (ord("q"), ord("Q"), 27):
+                    break
+            if handoff_gate is not None:
+                handoff = handoff_gate.observe(
+                    face_count=len(face_list),
+                    track_id=tracks[0].id if len(tracks) == 1 else None,
+                    scored=handoff_scored,
+                    person_id=handoff_person_id,
+                    now=captured_monotonic,
+                )
+                if handoff is not None:
+                    if handoff_sink is not None:
+                        handoff_sink(handoff)
+                    else:
+                        print(f"[辨識完成] people.id={handoff.person_id}", flush=True)
+                    if observation_sink is not None:
+                        observation_sink(
+                            make_identity_observation(
+                                {}, face_count=0, observed_monotonic=captured_monotonic
+                            )
+                        )
+                    closing_camera = camera
+                    camera = None
+                    assert closing_camera is not None
+                    try:
+                        closing_camera.release()
+                    except Exception as exc:
+                        print(f"[ERROR] 無法釋放攝影機：{exc}", file=sys.stderr)
+                        exit_code = 1
+                        break
+                    tracker = FaceTracker()
+                    wake_timer = PirWakeTimer(args.pir_hold_seconds)
+                    if lcd is not None:
+                        lcd.show_blank("Waiting for water stop")
+    except KeyboardInterrupt:
+        if lcd is not None:
+            lcd.show_blank("Stopped")
+    except (cv2.error, OSError, ValueError) as exc:
+        surface = "LCD 更新" if lcd is not None else "攝影機視窗顯示"
+        print(f"[ERROR] {surface}失敗：{exc}", file=sys.stderr)
+        exit_code = 1
+        if observation_sink is not None:
+            observation_sink(
+                make_identity_observation(
+                    {}, face_count=0, observed_monotonic=time.monotonic(), camera_error=True
+                )
+            )
+    except Exception as exc:
+        print(f"[ERROR] 辨識流程失敗：{exc}", file=sys.stderr)
+        exit_code = 1
+        if lcd is not None:
+            try:
+                lcd.show_blank("Recognition error")
+            except Exception:
+                pass
     finally:
-        camera.release()
-        try:
-            cv2.destroyAllWindows()
-        except cv2.error:
-            pass
+        if previous_resume_handler is not None:
+            try:
+                signal.signal(signal.SIGUSR1, previous_resume_handler)
+            except Exception as exc:
+                print(f"[ERROR] 無法還原恢復訊號處理器：{exc}", file=sys.stderr)
+                exit_code = 1
+        if pir is not None and observation_sink is not None:
+            try:
+                observation_sink(
+                    make_identity_observation(
+                        {}, face_count=0, observed_monotonic=time.monotonic(),
+                        camera_error=exit_code != 0,
+                    )
+                )
+            except Exception as exc:
+                print(f"[ERROR] 無法清除身分觀測：{exc}", file=sys.stderr)
+                exit_code = 1
+        if camera is not None:
+            try:
+                camera.release()
+            except Exception as exc:
+                print(f"[ERROR] 無法釋放攝影機：{exc}", file=sys.stderr)
+                exit_code = 1
+        if pir is not None:
+            try:
+                pir.close()
+            except Exception as exc:
+                print(f"[ERROR] 無法關閉 PIR GPIO：{exc}", file=sys.stderr)
+                exit_code = 1
+        if lcd is not None:
+            try:
+                lcd.close()
+            except Exception as exc:
+                print(f"[ERROR] 無法關閉 LCD：{exc}", file=sys.stderr)
+                exit_code = 1
+        if not args.headless and lcd is None:
+            try:
+                cv2.destroyAllWindows()
+            except cv2.error:
+                pass
 
     return exit_code
 

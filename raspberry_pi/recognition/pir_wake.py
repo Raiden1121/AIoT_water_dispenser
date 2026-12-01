@@ -1,0 +1,47 @@
+"""PIR wake input and camera hold timer for the Pi recognition demo."""
+from __future__ import annotations
+
+import math
+
+
+class PirInput:
+    """Read an active-high PIR on a BCM GPIO without importing GPIO on Mac."""
+
+    def __init__(self, gpio: int) -> None:
+        try:
+            from gpiozero import DigitalInputDevice
+        except ImportError as exc:
+            raise RuntimeError("找不到 gpiozero；PIR 模式需要 Raspberry Pi GPIO 套件。") from exc
+        self._device = DigitalInputDevice(gpio, pull_up=False)
+
+    def read_pir_motion(self) -> bool:
+        value = self._device.value
+        if value not in (0, 1):
+            raise RuntimeError(f"PIR GPIO 讀值無效：{value!r}")
+        return bool(value)
+
+    def close(self) -> None:
+        self._device.close()
+
+
+class PirWakeTimer:
+    """Keep the camera running until the PIR has stayed low long enough."""
+
+    def __init__(self, hold_seconds: float) -> None:
+        if not math.isfinite(hold_seconds) or hold_seconds <= 0:
+            raise ValueError("PIR 保持時間必須是正數")
+        self.hold_seconds = hold_seconds
+        self._active = False
+        self._low_since: float | None = None
+
+    def update(self, motion: bool, now: float) -> bool:
+        if motion:
+            self._active = True
+            self._low_since = None
+        elif self._active:
+            if self._low_since is None:
+                self._low_since = now
+            elif now - self._low_since >= self.hold_seconds:
+                self._active = False
+                self._low_since = None
+        return self._active
