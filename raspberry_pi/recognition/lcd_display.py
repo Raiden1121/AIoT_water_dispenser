@@ -45,6 +45,7 @@ class LcdDisplay:
         fb_path: str | Path = "/dev/fb0",
         sysfs_path: str | Path = "/sys/class/graphics/fb0",
         tty_path: str | Path = "/dev/tty7",
+        standby_asset_path: str | Path | None = None,
     ) -> None:
         sysfs = Path(sysfs_path)
         name = (sysfs / "name").read_text().strip()
@@ -56,6 +57,12 @@ class LcdDisplay:
             raise ValueError(f"LCD 尺寸應為 240x320，目前是 {size}")
         if bits != "16":
             raise ValueError(f"LCD 像素格式應為 16 bpp，目前是 {bits}")
+        self._standby_asset_path = (
+            Path(standby_asset_path)
+            if standby_asset_path is not None
+            else Path(__file__).resolve().parent / "assets" / "standby_240x320.png"
+        )
+        self._standby_bytes: bytes | None = None
         self._fb = open(fb_path, "wb", buffering=0)
         try:
             with open(tty_path, "wb", buffering=0) as tty:
@@ -102,6 +109,26 @@ class LcdDisplay:
 
     def show_blank(self, status: str) -> None:
         self.show(np.zeros((LCD_HEIGHT, LCD_WIDTH, 3), dtype=np.uint8), [], status)
+
+    def show_standby(self) -> None:
+        """Show the static PIR standby card without requiring fonts on the Pi."""
+        if self._standby_bytes is None:
+            if not self._standby_asset_path.is_file():
+                raise FileNotFoundError(f"找不到 LCD 待機圖：{self._standby_asset_path}")
+            frame = cv2.imread(str(self._standby_asset_path), cv2.IMREAD_COLOR)
+            if frame is None:
+                raise ValueError(f"無法讀取 LCD 待機圖：{self._standby_asset_path}")
+            if frame.shape != (LCD_HEIGHT, LCD_WIDTH, 3):
+                raise ValueError(
+                    f"LCD 待機圖必須是 240x320，目前是 {frame.shape[1]}x{frame.shape[0]}"
+                )
+            self._standby_bytes = encode_st7789v_rgb565(
+                cv2.rotate(frame, cv2.ROTATE_180)
+            )
+        self._fb.seek(0)
+        written = self._fb.write(self._standby_bytes)
+        if written != LCD_WIDTH * LCD_HEIGHT * 2:
+            raise OSError(f"LCD 待機圖寫入不足：{written} bytes")
 
     def close(self) -> None:
         self._fb.close()

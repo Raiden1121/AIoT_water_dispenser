@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320">
+  <title>小水滴 AIoT Smart Dispenser standby screen</title>
+  <rect width="240" height="320" fill="#ffffff"/>
+
+  <!-- Water drop: traced for the small portrait LCD, with generous white space. -->
+  <path d="M120 54 C106 74 84 102 70 126 C59 145 58 157 63 173 C70 195 92 207 120 207 C148 207 170 195 177 173 C182 157 181 145 170 126 C156 102 134 74 120 54 Z"
+        fill="none" stroke="#168ee5" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M94 126 L106 103" fill="none" stroke="#50b9ed" stroke-width="5" stroke-linecap="round"/>
+  <path d="M111 94 L117 83" fill="none" stroke="#50b9ed" stroke-width="5" stroke-linecap="round"/>
+  <path d="M75 155 C77 178 93 190 121 193" fill="none" stroke="#50b9ed" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- A blue heartbeat is the mark's center; the short black ends stay visible. -->
+  <path d="M95 155 H104 L109 147 L114 160 L120 135 L126 165 L132 149 L136 155 H145"
+        fill="none" stroke="#111111" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M113 158 L120 135 L126 165 L132 149"
+        fill="none" stroke="#168ee5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M146 135 V149 M139 142 H153" fill="none" stroke="#168ee5" stroke-width="5" stroke-linecap="round"/>
+
+  <text x="120" y="250" text-anchor="middle" font-family="Heiti TC, sans-serif"
+        font-size="45" font-weight="bold" fill="#080808">小水滴</text>
+  <text x="120" y="277" text-anchor="middle" font-family="Menlo, monospace"
+        font-size="17.5" fill="#111111">AIoT Smart Dispenser</text>
+  <text x="120" y="307" text-anchor="middle" font-family="Heiti TC, sans-serif"
+        font-size="18.5" fill="#111111">STANDBY / 待機中</text>
+</svg>

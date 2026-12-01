@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from raspberry_pi.recognition.lcd_display import (
@@ -13,6 +14,19 @@ from raspberry_pi.recognition.lcd_display import (
 
 
 class LcdDisplayTests(unittest.TestCase):
+    def test_standby_asset_has_white_background_logo_and_readable_text_regions(self):
+        asset = Path(__file__).resolve().parents[1] / "raspberry_pi/recognition/assets/standby_240x320.png"
+        frame = cv2.imread(str(asset), cv2.IMREAD_COLOR)
+
+        self.assertIsNotNone(frame)
+        self.assertEqual(frame.shape, (320, 240, 3))
+        for y, x in ((0, 0), (0, 239), (319, 0), (319, 239)):
+            np.testing.assert_array_equal(frame[y, x], [255, 255, 255])
+        self.assertTrue(np.any(frame[45:205, 55:185, 0] < 200))  # droplet
+        self.assertTrue(np.any(frame[208:265, 20:220] < 50))  # 小水滴
+        self.assertTrue(np.any(frame[264:293, 10:230] < 50))  # English name
+        self.assertTrue(np.any(frame[291:317, 20:220] < 50))  # STANDBY / 待機中
+
     def test_camera_orientation_is_upright_for_face_detection(self):
         frame = np.repeat(np.arange(6, dtype=np.uint8).reshape(2, 3, 1), 3, axis=2)
 
@@ -70,6 +84,48 @@ class LcdDisplayTests(unittest.TestCase):
             self.assertEqual(int(pixels[50, 40]), 0xFFFF)
             self.assertTrue(np.any(pixels[294:320] == 0))  # upright status text maps to raw framebuffer bottom
             self.assertTrue(np.any(pixels != 0xFFFF))
+
+    def test_standby_writes_full_screen_using_existing_orientation_and_color(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            display = LcdDisplay(fb_path=fb, sysfs_path=root)
+
+            display.show_standby()
+            display.close()
+
+            raw = fb.read_bytes()
+            self.assertEqual(len(raw), 240 * 320 * 2)
+            pixels = np.frombuffer(raw, dtype="<u2").reshape(320, 240)
+            self.assertEqual(int(pixels[0, 0]), 0)  # physical bottom-right white
+            self.assertEqual(int(pixels[319, 239]), 0)  # physical top-left white
+            self.assertNotEqual(int(pixels[319 - 53, 239 - 119]), 0)  # blue droplet tip
+
+    def test_standby_asset_missing_or_wrong_size_reports_clear_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+
+            display = LcdDisplay(fb_path=fb, sysfs_path=root, standby_asset_path=root / "missing.png")
+            with self.assertRaises(FileNotFoundError):
+                display.show_standby()
+            display.close()
+
+            wrong_size = root / "wrong.png"
+            self.assertTrue(cv2.imwrite(str(wrong_size), np.zeros((10, 10, 3), dtype=np.uint8)))
+            display = LcdDisplay(fb_path=fb, sysfs_path=root, standby_asset_path=wrong_size)
+            with self.assertRaisesRegex(ValueError, "240x320"):
+                display.show_standby()
+            display.close()
+            self.assertEqual(fb.read_bytes(), b"")
 
     def test_blank_status_replaces_previous_frame(self):
         with tempfile.TemporaryDirectory() as directory:

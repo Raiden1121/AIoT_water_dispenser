@@ -82,6 +82,10 @@ class LiveRecognitionTests(unittest.TestCase):
 
             def __init__(self):
                 self.statuses = []
+                self.standby_count = 0
+
+            def show_standby(self):
+                self.standby_count += 1
 
             def show_blank(self, status):
                 self.statuses.append(status)
@@ -124,6 +128,7 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertTrue(camera.released)
         self.assertEqual(open_camera.call_count, 1)
         self.assertIn("Waiting for water stop", lcd.statuses)
+        self.assertGreaterEqual(lcd.standby_count, 1)
         self.assertEqual(observations[-1].status, live_recognize.IdentityStatus.NO_FACE)
         self.assertTrue(pir.closed)
         self.assertTrue(lcd.closed)
@@ -167,6 +172,9 @@ class LiveRecognitionTests(unittest.TestCase):
                 self.closed = True
 
         class FakeLcd:
+            def show_standby(self):
+                pass
+
             def show_blank(self, _status):
                 pass
 
@@ -249,6 +257,10 @@ class LiveRecognitionTests(unittest.TestCase):
 
             def __init__(self):
                 self.statuses = []
+                self.standby_count = 0
+
+            def show_standby(self):
+                self.standby_count += 1
 
             def show_blank(self, status):
                 self.statuses.append(status)
@@ -311,6 +323,7 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertEqual(open_camera.call_count, 2)
         self.assertTrue(all(camera.released for camera in cameras))
         self.assertIn("Waiting for water stop", lcd.statuses)
+        self.assertEqual(lcd.standby_count, 2)
         self.assertTrue(pir.closed)
         self.assertTrue(lcd.closed)
 
@@ -334,7 +347,11 @@ class LiveRecognitionTests(unittest.TestCase):
         class FakeLcd:
             def __init__(self):
                 self.statuses = []
+                self.standby_count = 0
                 self.closed = False
+
+            def show_standby(self):
+                self.standby_count += 1
 
             def show_blank(self, status):
                 self.statuses.append(status)
@@ -358,7 +375,50 @@ class LiveRecognitionTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         open_camera.assert_not_called()
-        self.assertIn("Waiting for motion", lcd.statuses)
+        self.assertEqual(lcd.standby_count, 1)
+        self.assertNotIn("Waiting for motion", lcd.statuses)
+        self.assertTrue(pir.closed)
+        self.assertTrue(lcd.closed)
+
+    def test_missing_standby_asset_closes_pir_and_lcd_without_opening_camera(self):
+        class FakeDetector:
+            def setScoreThreshold(self, _threshold):
+                pass
+
+        class FakePir:
+            closed = False
+
+            def read_pir_motion(self):
+                return False
+
+            def close(self):
+                self.closed = True
+
+        class FakeLcd:
+            closed = False
+
+            def show_standby(self):
+                raise FileNotFoundError("missing standby.png")
+
+            def close(self):
+                self.closed = True
+
+        pir, lcd = FakePir(), FakeLcd()
+        with (
+            patch.object(live_recognize, "load_registered_people", return_value={}),
+            patch.object(live_recognize, "load_models", return_value=(FakeDetector(), object())),
+            patch.object(live_recognize, "LcdDisplay", return_value=lcd),
+            patch.object(live_recognize, "PirInput", return_value=pir),
+            patch.object(live_recognize, "open_camera") as open_camera,
+            redirect_stderr(io.StringIO()) as errors,
+        ):
+            result = live_recognize.main(
+                ["--camera-backend", "picamera2", "--lcd", "--pir-gpio", "27"]
+            )
+
+        self.assertEqual(result, 1)
+        self.assertIn("missing standby.png", errors.getvalue())
+        open_camera.assert_not_called()
         self.assertTrue(pir.closed)
         self.assertTrue(lcd.closed)
 
@@ -401,6 +461,9 @@ class LiveRecognitionTests(unittest.TestCase):
 
         class FakeLcd:
             closed = False
+
+            def show_standby(self):
+                pass
 
             def show_blank(self, _status):
                 pass
@@ -482,6 +545,10 @@ class LiveRecognitionTests(unittest.TestCase):
 
             def __init__(self):
                 self.blank_statuses = []
+                self.standby_count = 0
+
+            def show_standby(self):
+                self.standby_count += 1
 
             def show_blank(self, status):
                 self.blank_statuses.append(status)
@@ -516,7 +583,8 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(open_camera.call_count, 2)
         self.assertTrue(all(camera.released for camera in cameras))
-        self.assertGreaterEqual(lcd.blank_statuses.count("Waiting for motion"), 2)
+        self.assertGreaterEqual(lcd.standby_count, 2)
+        self.assertNotIn("Waiting for motion", lcd.blank_statuses)
         self.assertTrue(pir.closed)
         self.assertTrue(lcd.closed)
 
@@ -557,6 +625,9 @@ class LiveRecognitionTests(unittest.TestCase):
 
         class FakeLcd:
             closed = False
+
+            def show_standby(self):
+                pass
 
             def show_blank(self, _status):
                 pass

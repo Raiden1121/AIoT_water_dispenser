@@ -52,6 +52,7 @@ python raspberry_pi/recognition/live_recognize.py --camera 0
 將下列檔案放到 Pi 的同一個 `raspberry_pi/recognition/` 目錄結構：
 
 - `live_recognize.py`、`lcd_display.py`、`pir_wake.py`、`recognition_handoff.py`、`face_photo_utils.py`、`face_store.py`、`identity.py`
+- `assets/standby_240x320.png`（PIR＋LCD 模式的白底待機畫面；`assets/standby_240x320.svg` 是可編輯來源，Pi 執行時不讀取）
 - `models/face_detection_yunet_2023mar.onnx`
 - `models/face_recognition_sface_2021dec.onnx`
 - 私人資料庫 `data/faces_sface.sqlite3`
@@ -116,7 +117,7 @@ python3 live_recognize.py \
   --pir-gpio 27 --pir-hold-seconds 30 --recognized-hold-seconds 5
 ```
 
-待機時 LCD 顯示 `Waiting for motion`，相機不開啟。PIR 輸出高電位時開相機並顯示即時人臉框／姓名。相同單臉、相同 `people.id` 經兩次有效比對後，若再維持 5 秒且期間沒有無臉、多人、Unknown 或換人，程式會清除即時身分觀測、釋放相機，LCD 顯示 `Waiting for water stop`。此時即使 PIR 持續高電位也不會重新開相機。若一直未辨識成功，則仍於 PIR 回到低電位後保持 30 秒才關相機；板上延遲旋鈕會影響這段時間的起點。
+待機時 LCD 顯示白底「小水滴／AIoT Smart Dispenser／STANDBY / 待機中」畫面，相機不開啟。PIR 輸出高電位時開相機並顯示即時人臉框／姓名。相同單臉、相同 `people.id` 經兩次有效比對後，若再維持 5 秒且期間沒有無臉、多人、Unknown 或換人，程式會清除即時身分觀測、釋放相機，LCD 顯示 `Waiting for water stop`。此時即使 PIR 持續高電位也不會重新開相機。若一直未辨識成功，則仍於 PIR 回到低電位後保持 30 秒才關相機；板上延遲旋鈕會影響這段時間的起點。
 
 出水控制尚未完成。展示時，在**另一個連到 Pi 的 SSH 終端**執行程式啟動時印出的 `kill -USR1 <PID>`，模擬「出水結束」。只有進入 `Waiting for water stop` 後送出的命令有效；恢復後會重新依 PIR 判斷，若 GPIO27 仍是高電位，會立即再次開相機。這個命令不會啟動或停止水泵。按 Ctrl+C 可停止並清理資源；PIR 或相機讀取故障會顯示錯誤並退出。
 

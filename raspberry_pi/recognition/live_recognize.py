@@ -536,7 +536,7 @@ def main(
         if not args.headless and lcd is None:
             cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
         if pir is not None and lcd is not None:
-            lcd.show_blank("Waiting for motion")
+            lcd.show_standby()
         while True:
             if pir is not None:
                 assert handoff_gate is not None
@@ -546,7 +546,7 @@ def main(
                         resume_requested = False
                         wake_timer = PirWakeTimer(args.pir_hold_seconds)
                         if lcd is not None:
-                            lcd.show_blank("Waiting for motion")
+                            lcd.show_standby()
                     else:
                         time.sleep(0.1)
                         continue
@@ -588,7 +588,7 @@ def main(
                         tracker = FaceTracker()
                         handoff_gate.cancel_candidate()
                         if lcd is not None:
-                            lcd.show_blank("Waiting for motion")
+                            lcd.show_standby()
                     if not args.headless and lcd is None:
                         key = cv2.waitKey(1) & 0xFF
                         if key in (ord("q"), ord("Q"), 27):
