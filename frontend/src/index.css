@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  /* Colors — Slush Sticker Palette adapted for WaterDrop AIoT */
+  --color-carbon: #000000;
+  --color-paper-white: #ffffff;
+  --color-sky-wash: #dceeff;
+  --color-concrete-gray: #cccccc;
+  --color-soft-mist: #e9e9e9;
+  --color-electric-blue: #4da2ff;
+  --color-mint-pop: #55db9c;
+  --color-lavender: #e9ccff;
+  --color-ember: #fb4903;
+  --color-sunburst: #ffd731;
+  --color-voltage-violet: #5c4ade;
+
+  /* Typography */
+  --font-display: 'Bowlby One', 'Noto Sans TC', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', 'Noto Sans TC', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Border Radius */
+  --radius-sticker: 16px;
+  --radius-card: 20px;
+  --radius-card-lg: 30px;
+  --radius-card-xl: 40px;
+  --radius-pill: 9999px;
+
+  /* Layout */
+  --container-page: 90rem;
+
+  /* Animation */
+  --animate-marquee: marquee-scroll 28s linear infinite;
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper-white);
+    color: var(--color-carbon);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-paper-white);
+    color: var(--color-carbon);
+    overflow-x: hidden;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    appearance: textfield;
+  }
+}
+
+.leading-sculptural {
+  line-height: 0.82;
+}
+
+.scroll-wave-pill-1 {
+  transform: translate3d(0, var(--pill-1-y, 0px), 0) rotate(var(--pill-1-r, 0deg));
+  will-change: transform;
+}
+
+.scroll-wave-pill-2 {
+  transform: translate3d(0, var(--pill-2-y, 0px), 0) rotate(var(--pill-2-r, 0deg));
+  will-change: transform;
+}
+
+.scroll-wave-pill-3 {
+  transform: translate3d(0, var(--pill-3-y, 0px), 0) rotate(var(--pill-3-r, 0deg));
+  will-change: transform;
+}
+
+.scroll-wave-ribbon {
+  transform: translate3d(var(--ribbon-x, 0px), var(--ribbon-y, 0px), 0);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-wave-pill-1,
+  .scroll-wave-pill-2,
+  .scroll-wave-pill-3,
+  .scroll-wave-ribbon {
+    transform: none;
+  }
+}

@@ -1,0 +1,373 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AppRoutes } from '@/App'
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function createMemberUser(overrides = {}) {
+  return {
+    id: 1,
+    username: 'rytsai',
+    display_name: '蔡瑞陽',
+    face_person_id: 1,
+    height_cm: 174,
+    weight_kg: 68,
+    daily_goal_ml: null,
+    effective_daily_goal_ml: 2244,
+    goal_source: 'weight_formula',
+    ...overrides,
+  }
+}
+
+function emptyOverview(goalMl = 2244) {
+  return {
+    timezone: 'Asia/Taipei',
+    window_days: 7,
+    today: {
+      date: '2026-12-08',
+      total_ml: 0,
+      count: 0,
+      goal_ml: goalMl,
+      completion_pct: 0,
+      remaining_ml: goalMl,
+      goal_reached: false,
+    },
+    weekly: [],
+    time_slots: [],
+    summary_7d: {
+      total_ml: 0,
+      total_count: 0,
+      avg_daily_ml: 0,
+      avg_per_dispense_ml: 0,
+      days_met_goal: 0,
+      active_days: 0,
+      dominant_slot: null,
+    },
+  }
+}
+
+function mockBackendRoutes(handlers = {}) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url
+    const method = (init.method ?? 'GET').toUpperCase()
+    const body = init.body ? JSON.parse(init.body) : undefined
+
+    if (url.endsWith('/api/auth/me') && method === 'GET') {
+      if (handlers.me) {
+        return handlers.me()
+      }
+      return jsonResponse({ error: 'UNAUTHORIZED', message: '請先登入組員帳號' }, 401)
+    }
+
+    if (url.endsWith('/api/auth/login') && method === 'POST') {
+      if (handlers.login) {
+        return handlers.login(body)
+      }
+    }
+
+    if (url.endsWith('/api/auth/logout') && method === 'POST') {
+      if (handlers.logout) {
+        return handlers.logout()
+      }
+      return jsonResponse({ ok: true })
+    }
+
+    if (url.endsWith('/api/auth/face-status') && method === 'GET') {
+      if (handlers.faceStatus) {
+        return handlers.faceStatus()
+      }
+      return jsonResponse({ ready: false })
+    }
+
+    if (url.endsWith('/api/auth/face-login') && method === 'POST') {
+      if (handlers.faceLogin) {
+        return handlers.faceLogin(body)
+      }
+    }
+
+    if (url.endsWith('/api/me/profile') && method === 'PATCH') {
+      if (handlers.patchProfile) {
+        return handlers.patchProfile(body)
+      }
+    }
+
+    if (url.includes('/api/me/stats/overview') && method === 'GET') {
+      if (handlers.overview) {
+        return handlers.overview()
+      }
+      return jsonResponse(emptyOverview())
+    }
+
+    if (url.includes('/api/me/water-records') && method === 'GET') {
+      if (handlers.waterRecords) {
+        return handlers.waterRecords(url)
+      }
+      return jsonResponse({ items: [], total: 0, limit: 8, offset: 0, has_more: false })
+    }
+
+    return jsonResponse({ error: 'NOT_FOUND', message: `Unhandled ${method} ${url}` }, 404)
+  })
+}
+
+function renderRoutes(initialEntry = '/') {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  )
+}
+
+describe('Batch 3A Auth, Face Login, Protected Routes, and Profile Modal', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('redirects unauthenticated visits to /dashboard and /ai to /login', async () => {
+    mockBackendRoutes()
+    const { unmount } = renderRoutes('/dashboard')
+
+    expect(await screen.findByText('MEMBER LOGIN')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '組員登入' })).toBeInTheDocument()
+    unmount()
+
+    renderRoutes('/ai')
+    expect(await screen.findByText('MEMBER LOGIN')).toBeInTheDocument()
+  })
+
+  it('validates login form, surfaces 401 error, and logs in via demo quick-fill', async () => {
+    const user = userEvent.setup()
+    const rytsai = createMemberUser()
+
+    const loginSpy = vi.fn((body) => {
+      if (body.password !== 'waterdrop123') {
+        return jsonResponse({ error: 'INVALID_CREDENTIALS', message: '帳號或密碼錯誤' }, 401)
+      }
+      return jsonResponse({ user: rytsai })
+    })
+
+    mockBackendRoutes({ login: loginSpy })
+    renderRoutes('/login')
+
+    await screen.findByRole('heading', { level: 1, name: '組員登入' })
+
+    // 1. Blank form validation
+    await user.click(screen.getByRole('button', { name: '登入' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('請輸入帳號與密碼')
+    expect(loginSpy).not.toHaveBeenCalled()
+
+    // 2. Wrong password returns 401 error message
+    await user.type(screen.getByLabelText('帳號'), 'rytsai')
+    await user.type(screen.getByLabelText('密碼'), 'wrongpass')
+    await user.click(screen.getByRole('button', { name: '登入' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('帳號或密碼錯誤')
+
+    // 3. Showcase demo quick-fill fills demo / waterdrop123; then member quick-fill + submit redirects to Dashboard
+    await user.click(
+      screen.getByRole('button', { name: '展示範例帳號 · demo（內建 7 天示範數據）' }),
+    )
+    expect(screen.getByLabelText('帳號')).toHaveValue('demo')
+    expect(screen.getByLabelText('密碼')).toHaveValue('waterdrop123')
+
+    await user.click(screen.getByRole('button', { name: /蔡瑞陽 · rytsai/ }))
+    await user.click(screen.getByRole('button', { name: '登入' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '歡迎回來，蔡瑞陽' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('174 cm')).toBeInTheDocument()
+    expect(screen.getByText('68 kg')).toBeInTheDocument()
+    expect(screen.getByText('2,244 mL')).toBeInTheDocument()
+
+    // Navbar updates to show logged-in display name and logout button
+    expect(screen.getByRole('button', { name: '登出' })).toBeInTheDocument()
+    expect(screen.getByText('蔡瑞陽')).toBeInTheDocument()
+  })
+
+  it('polls /api/auth/face-status, handles 409 error, and supports one-click face login', async () => {
+    const user = userEvent.setup()
+    const cychen = createMemberUser({
+      id: 2,
+      username: 'cychen',
+      display_name: '陳俊岳',
+      face_person_id: 2,
+      height_cm: 176,
+      weight_kg: 72,
+      effective_daily_goal_ml: 2376,
+    })
+
+    let faceLoginAttempts = 0
+    const faceLoginSpy = vi.fn((body) => {
+      faceLoginAttempts += 1
+      if (faceLoginAttempts === 1) {
+        return jsonResponse(
+          { error: 'FACE_HANDOFF_UNAVAILABLE', message: '臉部辨識登入憑證已過期或已使用，請重新辨識' },
+          409,
+        )
+      }
+      return jsonResponse({ user: cychen, handoff_id: body.handoff_id })
+    })
+
+    mockBackendRoutes({
+      faceStatus: () =>
+        jsonResponse({
+          ready: true,
+          handoff_id: 7,
+          display_name: '陳俊岳',
+          remaining_seconds: 52,
+        }),
+      faceLogin: faceLoginSpy,
+    })
+
+    const { unmount } = renderRoutes('/login')
+
+    expect(await screen.findByText('偵測到：陳俊岳')).toBeInTheDocument()
+    expect(screen.getByText('52 秒')).toBeInTheDocument()
+
+    // First click simulates expired handoff -> shows alert cleanly
+    await user.click(screen.getByRole('button', { name: '以 陳俊岳 身分一鍵登入' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '臉部辨識登入憑證已過期或已使用，請重新辨識',
+    )
+    unmount()
+
+    // Fresh login attempt succeeds and lands on Dashboard
+    renderRoutes('/login')
+    const oneClickBtn = await screen.findByRole('button', { name: '以 陳俊岳 身分一鍵登入' })
+    await user.click(oneClickBtn)
+
+    expect(faceLoginSpy).toHaveBeenLastCalledWith({ handoff_id: 7 })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '歡迎回來，陳俊岳' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('2,376 mL')).toBeInTheDocument()
+  })
+
+  it('validates and updates personal body metrics and custom/auto daily goal in ProfileModal', async () => {
+    const user = userEvent.setup()
+    let currentUser = createMemberUser()
+
+    const patchProfileSpy = vi.fn((body) => {
+      const nextWeight = body.weight_kg
+      const nextCustomGoal = body.daily_goal_ml
+      currentUser = createMemberUser({
+        height_cm: body.height_cm,
+        weight_kg: nextWeight,
+        daily_goal_ml: nextCustomGoal,
+        effective_daily_goal_ml: nextCustomGoal ?? Math.round(nextWeight * 33),
+        goal_source: nextCustomGoal ? 'custom' : 'weight_formula',
+      })
+      return jsonResponse({ user: currentUser })
+    })
+
+    mockBackendRoutes({
+      me: () => jsonResponse({ user: currentUser }),
+      patchProfile: patchProfileSpy,
+    })
+
+    renderRoutes('/dashboard')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '歡迎回來，蔡瑞陽' }),
+    ).toBeInTheDocument()
+
+    // Open ProfileModal
+    await user.click(screen.getByRole('button', { name: '編輯身體數值' }))
+    const dialog = screen.getByRole('dialog', { name: '編輯個人身體數值' })
+
+    // Invalid height blocks submission without calling PATCH
+    const heightInput = within(dialog).getByLabelText('身高')
+    const weightInput = within(dialog).getByLabelText('體重')
+
+    await user.clear(heightInput)
+    await user.type(heightInput, '50')
+    await user.click(within(dialog).getByRole('button', { name: '儲存設定' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('身高需介於 80–250 cm')
+    expect(patchProfileSpy).not.toHaveBeenCalled()
+
+    // Enter valid height/weight and verify live preview updates to 2,310 mL
+    await user.clear(heightInput)
+    await user.type(heightInput, '175.5')
+    await user.clear(weightInput)
+    await user.type(weightInput, '70')
+    expect(within(dialog).getByText('2,310 mL')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '儲存設定' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(patchProfileSpy).toHaveBeenCalledWith({
+      height_cm: 175.5,
+      weight_kg: 70,
+      daily_goal_ml: null,
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('個人身體數值與每日飲水目標已更新！')
+    expect(screen.getByText('175.5 cm')).toBeInTheDocument()
+    expect(screen.getByText('70 kg')).toBeInTheDocument()
+    expect(screen.getByText('2,310 mL')).toBeInTheDocument()
+
+    // Re-open to set custom goal 2600, then reset back to weight formula
+    await user.click(screen.getByRole('button', { name: '編輯身體數值' }))
+    const dialog2 = screen.getByRole('dialog', { name: '編輯個人身體數值' })
+    const goalInput2 = within(dialog2).getByLabelText('自訂每日目標（選填）')
+    await user.type(goalInput2, '2600')
+    expect(within(dialog2).getByText('2,600 mL')).toBeInTheDocument()
+    expect(within(dialog2).getByText('自訂目標')).toBeInTheDocument()
+
+    await user.click(within(dialog2).getByRole('button', { name: '儲存設定' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('2,600 mL')).toBeInTheDocument()
+
+    // Re-open and click 恢復依體重自動換算
+    await user.click(screen.getByRole('button', { name: '編輯身體數值' }))
+    const dialog3 = screen.getByRole('dialog', { name: '編輯個人身體數值' })
+    await user.click(within(dialog3).getByRole('button', { name: '恢復依體重自動換算' }))
+    expect(within(dialog3).getByText('2,310 mL')).toBeInTheDocument()
+    await user.click(within(dialog3).getByRole('button', { name: '儲存設定' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('2,310 mL')).toBeInTheDocument()
+  })
+
+  it('logs out via Navbar, redirects to Landing Page, and locks /dashboard again', async () => {
+    const user = userEvent.setup()
+    let authenticated = true
+    const logoutSpy = vi.fn(() => {
+      authenticated = false
+      return jsonResponse({ ok: true })
+    })
+
+    mockBackendRoutes({
+      me: () =>
+        authenticated
+          ? jsonResponse({ user: createMemberUser() })
+          : jsonResponse({ error: 'UNAUTHORIZED' }, 401),
+      logout: logoutSpy,
+    })
+
+    renderRoutes('/dashboard')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '歡迎回來，蔡瑞陽' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '登出' }))
+    expect(logoutSpy).toHaveBeenCalledTimes(1)
+
+    expect(await screen.findByText('為什麼我們打造「小水滴」？')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '登入' })).toBeInTheDocument()
+
+    // Trying to visit /dashboard after logout redirects to /login
+    await user.click(screen.getByRole('link', { name: '飲水儀表板' }))
+    expect(await screen.findByRole('heading', { level: 1, name: '組員登入' })).toBeInTheDocument()
+  })
+})

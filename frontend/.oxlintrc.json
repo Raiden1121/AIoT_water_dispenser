@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/outtrue/configs/recommended.json"
+  ],
+  "plugins": [
+    "react",
+    "oxc"
+  ],
+  "settings": {
+    "design-system": {
+      "primitives": "src/components/ui"
+    }
+  },
+  "rules": {
+    "design-system/known-tokens": [
+      "error",
+      {
+        "theme": ["src/index.css"]
+      }
+    ],
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ]
+  }
+}
