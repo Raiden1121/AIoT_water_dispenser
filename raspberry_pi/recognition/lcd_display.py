@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Sequence
+import math
 
 import cv2
 import numpy as np
@@ -46,6 +47,7 @@ class LcdDisplay:
         sysfs_path: str | Path = "/sys/class/graphics/fb0",
         tty_path: str | Path = "/dev/tty7",
         standby_asset_path: str | Path | None = None,
+        flow_asset_path: str | Path | None = None,
     ) -> None:
         sysfs = Path(sysfs_path)
         name = (sysfs / "name").read_text().strip()
@@ -63,6 +65,12 @@ class LcdDisplay:
             else Path(__file__).resolve().parent / "assets" / "standby_240x320.png"
         )
         self._standby_bytes: bytes | None = None
+        self._flow_asset_path = (
+            Path(flow_asset_path)
+            if flow_asset_path is not None
+            else Path(__file__).resolve().parent / "assets" / "flow_240x320.png"
+        )
+        self._flow_background: np.ndarray | None = None
         self._fb = open(fb_path, "wb", buffering=0)
         try:
             with open(tty_path, "wb", buffering=0) as tty:
@@ -144,6 +152,62 @@ class LcdDisplay:
         written = self._fb.write(self._standby_bytes)
         if written != LCD_WIDTH * LCD_HEIGHT * 2:
             raise OSError(f"LCD 待機圖寫入不足：{written} bytes")
+
+    def show_flow_volume(self, volume_ml: float) -> None:
+        """Draw the calibrated volume on the fixed Chinese-label screen."""
+        if (
+            isinstance(volume_ml, bool)
+            or not isinstance(volume_ml, (int, float))
+            or not math.isfinite(volume_ml)
+            or volume_ml < 0
+        ):
+            raise ValueError("裝水量必須是非負有限數值")
+        if self._flow_background is None:
+            if not self._flow_asset_path.is_file():
+                raise FileNotFoundError(f"找不到流量畫面：{self._flow_asset_path}")
+            background = cv2.imread(str(self._flow_asset_path), cv2.IMREAD_COLOR)
+            if background is None or background.shape != (LCD_HEIGHT, LCD_WIDTH, 3):
+                raise ValueError("流量畫面必須是 240x320 BGR 圖")
+            self._flow_background = background
+        view = self._flow_background.copy()
+        label = f"{round(volume_ml)} mL"
+        scale = 1.25
+        while cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0] > 216:
+            scale *= 0.9
+        text_width = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0]
+        cv2.putText(view, label, ((LCD_WIDTH - text_width) // 2, 260),
+                    cv2.FONT_HERSHEY_SIMPLEX, scale, (74, 66, 28), 2, cv2.LINE_AA)
+        self._fb.seek(0)
+        written = self._fb.write(encode_st7789v_rgb565(cv2.rotate(view, cv2.ROTATE_180)))
+        if written != LCD_WIDTH * LCD_HEIGHT * 2:
+            raise OSError(f"LCD 流量畫面寫入不足：{written} bytes")
+
+    def show_flow_pulses(self, pulse_count: int) -> None:
+        """Show a raw session count without presenting it as calibrated volume."""
+        if isinstance(pulse_count, bool) or not isinstance(pulse_count, int) or pulse_count < 0:
+            raise ValueError("流量脈波數必須是非負整數")
+        view = np.full((LCD_HEIGHT, LCD_WIDTH, 3), 255, dtype=np.uint8)
+        cv2.putText(view, "FLOW SENSOR", (19, 75), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.73, (74, 66, 28), 2, cv2.LINE_AA)
+        cv2.putText(view, "NOT CALIBRATED", (21, 115), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.48, (74, 66, 28), 1, cv2.LINE_AA)
+        cv2.putText(view, "PULSES", (67, 175), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.63, (74, 66, 28), 2, cv2.LINE_AA)
+        label = str(pulse_count)
+        scale = 1.5
+        while cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0] > 216:
+            scale *= 0.9
+        text_width = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0]
+        cv2.putText(view, label, ((LCD_WIDTH - text_width) // 2, 245),
+                    cv2.FONT_HERSHEY_SIMPLEX, scale, (74, 66, 28), 2, cv2.LINE_AA)
+        self._fb.seek(0)
+        written = self._fb.write(encode_st7789v_rgb565(cv2.rotate(view, cv2.ROTATE_180)))
+        if written != LCD_WIDTH * LCD_HEIGHT * 2:
+            raise OSError(f"LCD 脈波畫面寫入不足：{written} bytes")
+
+    def show_flow_error(self, message: str = "Flow error") -> None:
+        """Replace the previous numeric frame when measurement is invalid."""
+        self.show_blank(message)
 
     def close(self) -> None:
         self._fb.close()

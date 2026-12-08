@@ -7,6 +7,17 @@ from raspberry_pi.recognition.pir_wake import PirInput, PirWakeTimer
 
 
 class PirWakeTimerTests(unittest.TestCase):
+    def test_armed_mode_ignores_existing_high_until_low_is_stable(self):
+        timer = PirWakeTimer(hold_seconds=30, arm_low_seconds=3)
+
+        self.assertFalse(timer.update(True, 0.0))
+        self.assertFalse(timer.update(False, 1.0))
+        self.assertFalse(timer.update(True, 2.0))
+        self.assertFalse(timer.update(False, 3.0))
+        self.assertFalse(timer.update(False, 5.9))
+        self.assertFalse(timer.update(False, 6.0))
+        self.assertTrue(timer.update(True, 6.1))
+
     def test_waits_for_motion_then_stays_active_until_thirty_seconds_after_low(self):
         timer = PirWakeTimer(hold_seconds=30)
 

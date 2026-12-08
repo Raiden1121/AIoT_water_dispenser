@@ -1,0 +1,14 @@
+[Unit]
+Description=AIoT Water Dispenser LCD Standby Screen
+After=local-fs.target
+Before=aiot-recognition.service
+
+[Service]
+Type=oneshot
+User=user
+WorkingDirectory=/home/user/workspace/aiot-recognition
+ExecStart=/usr/bin/python3 -u /home/user/workspace/aiot-recognition/standby_on_boot.py
+TimeoutStartSec=40
+
+[Install]
+WantedBy=multi-user.target

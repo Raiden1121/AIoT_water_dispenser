@@ -14,6 +14,56 @@ from raspberry_pi.recognition.lcd_display import (
 
 
 class LcdDisplayTests(unittest.TestCase):
+    def test_uncalibrated_flow_shows_changing_raw_pulses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            display = LcdDisplay(fb_path=fb, sysfs_path=root)
+            display.show_flow_pulses(0)
+            zero = fb.read_bytes()
+            display.show_flow_pulses(25)
+            twenty_five = fb.read_bytes()
+            display.close()
+        self.assertEqual(len(zero), 240 * 320 * 2)
+        self.assertEqual(len(twenty_five), len(zero))
+        self.assertNotEqual(zero, twenty_five)
+        for bad in (-1, True, 1.5):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                display.show_flow_pulses(bad)
+
+    def test_flow_volume_asset_and_live_value_use_full_framebuffer(self):
+        asset = Path(__file__).resolve().parents[1] / "raspberry_pi/recognition/assets/flow_240x320.png"
+        image = cv2.imread(str(asset), cv2.IMREAD_COLOR)
+        self.assertIsNotNone(image)
+        self.assertEqual(image.shape, (320, 240, 3))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            display = LcdDisplay(fb_path=fb, sysfs_path=root)
+            display.show_flow_volume(0)
+            zero = fb.read_bytes()
+            display.show_flow_volume(50)
+            fifty = fb.read_bytes()
+            display.show_flow_error()
+            error = fb.read_bytes()
+            display.close()
+        self.assertEqual(len(zero), 240 * 320 * 2)
+        self.assertEqual(len(fifty), len(zero))
+        self.assertEqual(len(error), len(zero))
+        self.assertNotEqual(zero, fifty)
+        self.assertNotEqual(error, fifty)
+        for bad in (-1, float("nan"), float("inf")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                display.show_flow_volume(bad)
+
     def test_standby_asset_has_white_background_logo_and_readable_text_regions(self):
         asset = Path(__file__).resolve().parents[1] / "raspberry_pi/recognition/assets/standby_240x320.png"
         frame = cv2.imread(str(asset), cv2.IMREAD_COLOR)

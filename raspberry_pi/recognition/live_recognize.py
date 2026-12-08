@@ -22,6 +22,9 @@ if __package__:
     from .lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
     from .pir_wake import PirInput, PirWakeTimer
     from .recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
+    from .flow_measurement import FlowConfig, FlowMeasurementError, FlowSession
+    from .flow_idle import FlowIdleTimer
+    from .flow_pulse import FlowPulseCounter
     from .identity import (
         AMBIGUITY_MARGIN,
         DEFAULT_THRESHOLD,
@@ -36,6 +39,9 @@ else:  # Support ``python live_recognize.py`` from the recognition directory.
     from lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
     from pir_wake import PirInput, PirWakeTimer
     from recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
+    from flow_measurement import FlowConfig, FlowMeasurementError, FlowSession
+    from flow_idle import FlowIdleTimer
+    from flow_pulse import FlowPulseCounter
     from identity import (
         AMBIGUITY_MARGIN,
         DEFAULT_THRESHOLD,
@@ -303,10 +309,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="PIR 回到低電位後維持相機開啟的秒數，預設 30",
     )
     parser.add_argument(
+        "--pir-arm-low-seconds",
+        type=float,
+        default=0.0,
+        help="啟動及結束計量後，先等 PIR 持續低位指定秒數再接受新觸發",
+    )
+    parser.add_argument(
         "--recognized-hold-seconds",
         type=float,
         default=5.0,
         help="PIR 模式下辨識到同一位已註冊者後繼續確認的秒數，預設 5",
+    )
+    parser.add_argument(
+        "--flow-config",
+        type=Path,
+        help="啟用校正後的流量顯示；指定本機 flow.toml（須同時使用 --pir-gpio 和 --lcd）",
+    )
+    parser.add_argument(
+        "--flow-raw-gpio",
+        type=int,
+        help="未校正時顯示本次原始脈波數；不可與 --flow-config 同用",
     )
     parser.add_argument(
         "--threshold",
@@ -347,10 +369,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--pir-gpio 必須是 0 到 27 的 BCM GPIO 編號")
     if not math.isfinite(args.pir_hold_seconds) or args.pir_hold_seconds <= 0:
         parser.error("PIR 保持時間必須大於 0")
+    if not math.isfinite(args.pir_arm_low_seconds) or args.pir_arm_low_seconds < 0:
+        parser.error("PIR 待機低位時間必須是非負數")
     if not math.isfinite(args.recognized_hold_seconds) or args.recognized_hold_seconds <= 0:
         parser.error("辨識保持時間必須大於 0")
     if args.lcd and args.headless:
         parser.error("--lcd 與 --headless 只能擇一")
+    if args.flow_config is not None and (args.pir_gpio is None or not args.lcd):
+        parser.error("--flow-config 必須同時使用 --pir-gpio 與 --lcd")
+    if args.flow_raw_gpio is not None:
+        if args.flow_config is not None:
+            parser.error("--flow-raw-gpio 不可與 --flow-config 同用")
+        if args.pir_gpio is None or not args.lcd:
+            parser.error("--flow-raw-gpio 必須同時使用 --pir-gpio 與 --lcd")
+        if not 0 <= args.flow_raw_gpio <= 27 or args.flow_raw_gpio == args.pir_gpio:
+            parser.error("--flow-raw-gpio 必須是 0 到 27 且與 PIR 不同的 BCM GPIO")
     return args
 
 
@@ -499,6 +532,16 @@ def main(
     names as identity keys.
     """
     args = parse_args(argv)
+    flow_config: FlowConfig | None = None
+    if args.flow_config is not None:
+        try:
+            flow_config = FlowConfig.from_toml(args.flow_config)
+            if flow_config.gpio == args.pir_gpio:
+                raise FlowMeasurementError("流量 GPIO 與 PIR GPIO 不可相同")
+        except (OSError, ValueError) as exc:
+            print(f"[ERROR] 流量設定無效：{exc}", file=sys.stderr)
+            return 1
+    flow_gpio = flow_config.gpio if flow_config is not None else args.flow_raw_gpio
     try:
         registered = load_registered_people(DB_PATH)
     except (FileNotFoundError, RuntimeError, ValueError) as exc:
@@ -521,17 +564,34 @@ def main(
             return 1
 
     pir: PirInput | None = None
+    flow_counter: FlowPulseCounter | None = None
+    flow_session: FlowSession | None = None
+    flow_idle_timer: FlowIdleTimer | None = None
+    raw_flow_start_pulses: int | None = None
+    flow_fault = False
+    last_flow_display: int | None = None
     wake_timer: PirWakeTimer | None = None
     handoff_gate: RecognitionHandoffGate | None = None
     if args.pir_gpio is not None:
         try:
             pir = PirInput(args.pir_gpio)
-            wake_timer = PirWakeTimer(args.pir_hold_seconds)
+            wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
             handoff_gate = RecognitionHandoffGate(args.recognized_hold_seconds)
         except Exception as exc:
             if lcd is not None:
                 lcd.close()
             print(f"[ERROR] 無法開啟 PIR GPIO：{exc}", file=sys.stderr)
+            return 1
+
+    if flow_gpio is not None:
+        try:
+            flow_counter = FlowPulseCounter(flow_gpio)
+        except Exception as exc:
+            if pir is not None:
+                pir.close()
+            if lcd is not None:
+                lcd.close()
+            print(f"[ERROR] 無法開啟流量 GPIO：{exc}", file=sys.stderr)
             return 1
 
     camera: CameraSource | None = None
@@ -564,7 +624,7 @@ def main(
         if handoff_gate is not None:
             def request_resume(_signal_number, _frame) -> None:
                 nonlocal resume_requested
-                if handoff_gate.waiting_for_dispense:
+                if handoff_gate.waiting_for_dispense and not flow_fault:
                     resume_requested = True
 
             previous_resume_handler = signal.signal(signal.SIGUSR1, request_resume)
@@ -577,13 +637,53 @@ def main(
             if pir is not None:
                 assert handoff_gate is not None
                 if handoff_gate.waiting_for_dispense:
+                    if flow_fault:
+                        time.sleep(0.1)
+                        continue
                     if resume_requested:
                         handoff_gate.resume_after_dispense()
                         resume_requested = False
-                        wake_timer = PirWakeTimer(args.pir_hold_seconds)
+                        flow_session = None
+                        flow_idle_timer = None
+                        raw_flow_start_pulses = None
+                        last_flow_display = None
+                        wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
                         if lcd is not None:
                             lcd.show_standby()
                     else:
+                        if flow_session is not None:
+                            assert flow_counter is not None and lcd is not None
+                            try:
+                                total = flow_counter.total_pulses()
+                                volume = flow_session.volume_ml(total)
+                                rounded = round(volume)
+                                if rounded != last_flow_display:
+                                    lcd.show_flow_volume(volume)
+                                    last_flow_display = rounded
+                                assert flow_idle_timer is not None
+                                if flow_idle_timer.observe(total, time.monotonic()):
+                                    resume_requested = True
+                            except (OSError, RuntimeError, FlowMeasurementError) as exc:
+                                print(f"[ERROR] 流量計讀值失敗：{exc}", file=sys.stderr)
+                                flow_fault = True
+                                lcd.show_flow_error()
+                        elif raw_flow_start_pulses is not None:
+                            assert flow_counter is not None and lcd is not None
+                            try:
+                                total = flow_counter.total_pulses()
+                                if total < raw_flow_start_pulses:
+                                    raise FlowMeasurementError("流量脈波讀值倒退")
+                                count = total - raw_flow_start_pulses
+                                if count != last_flow_display:
+                                    lcd.show_flow_pulses(count)
+                                    last_flow_display = count
+                                assert flow_idle_timer is not None
+                                if flow_idle_timer.observe(total, time.monotonic()):
+                                    resume_requested = True
+                            except (OSError, RuntimeError, FlowMeasurementError) as exc:
+                                print(f"[ERROR] 流量計讀值失敗：{exc}", file=sys.stderr)
+                                flow_fault = True
+                                lcd.show_flow_error()
                         time.sleep(0.1)
                         continue
                 try:
@@ -798,6 +898,18 @@ def main(
                     now=captured_monotonic,
                 )
                 if handoff is not None:
+                    if flow_gpio is not None:
+                        assert flow_counter is not None
+                        try:
+                            baseline = flow_counter.total_pulses()
+                            flow_idle_timer = FlowIdleTimer(baseline, time.monotonic())
+                            if flow_config is not None:
+                                flow_session = FlowSession(baseline, flow_config.pulses_per_liter)
+                            else:
+                                raw_flow_start_pulses = baseline
+                        except (OSError, RuntimeError, FlowMeasurementError) as exc:
+                            print(f"[ERROR] 流量計讀值失敗：{exc}", file=sys.stderr)
+                            flow_fault = True
                     if handoff_sink is not None:
                         handoff_sink(handoff)
                     else:
@@ -818,9 +930,18 @@ def main(
                         exit_code = 1
                         break
                     tracker = FaceTracker()
-                    wake_timer = PirWakeTimer(args.pir_hold_seconds)
+                    wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
                     if lcd is not None:
-                        lcd.show_blank("Waiting for water stop")
+                        if flow_fault:
+                            lcd.show_flow_error()
+                        elif flow_session is not None:
+                            lcd.show_flow_volume(0)
+                            last_flow_display = 0
+                        elif raw_flow_start_pulses is not None:
+                            lcd.show_flow_pulses(0)
+                            last_flow_display = 0
+                        else:
+                            lcd.show_blank("Waiting for water stop")
     except KeyboardInterrupt:
         if lcd is not None:
             lcd.show_blank("Stopped")
@@ -871,6 +992,12 @@ def main(
                 pir.close()
             except Exception as exc:
                 print(f"[ERROR] 無法關閉 PIR GPIO：{exc}", file=sys.stderr)
+                exit_code = 1
+        if flow_counter is not None:
+            try:
+                flow_counter.close()
+            except Exception as exc:
+                print(f"[ERROR] 無法關閉流量 GPIO：{exc}", file=sys.stderr)
                 exit_code = 1
         if lcd is not None:
             try:

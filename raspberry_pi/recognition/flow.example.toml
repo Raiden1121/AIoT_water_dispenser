@@ -1,0 +1,5 @@
+# Copy to flow.toml only after Pi-side electrical checks and YF-S401 calibration.
+[flow]
+gpio = 5  # BCM GPIO5 / physical Pin 29, only after checking actual wiring
+calibration_confirmed = false
+# pulses_per_liter = <measured from independent calibration>

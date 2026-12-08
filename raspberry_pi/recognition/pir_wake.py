@@ -27,14 +27,27 @@ class PirInput:
 class PirWakeTimer:
     """Keep the camera running until the PIR has stayed low long enough."""
 
-    def __init__(self, hold_seconds: float) -> None:
+    def __init__(self, hold_seconds: float, arm_low_seconds: float = 0.0) -> None:
         if not math.isfinite(hold_seconds) or hold_seconds <= 0:
             raise ValueError("PIR 保持時間必須是正數")
+        if not math.isfinite(arm_low_seconds) or arm_low_seconds < 0:
+            raise ValueError("PIR 待機低位時間必須是非負數")
         self.hold_seconds = hold_seconds
+        self.arm_low_seconds = arm_low_seconds
         self._active = False
         self._low_since: float | None = None
+        self._armed = arm_low_seconds == 0
+        self._arming_low_since: float | None = None
 
     def update(self, motion: bool, now: float) -> bool:
+        if not self._armed:
+            if motion:
+                self._arming_low_since = None
+            elif self._arming_low_since is None:
+                self._arming_low_since = now
+            elif now - self._arming_low_since >= self.arm_low_seconds:
+                self._armed = True
+            return False
         if motion:
             self._active = True
             self._low_since = None

@@ -26,6 +26,7 @@ pnpm-debug.log*
 !.env.example
 config/control.json
 /config/device.toml
+/raspberry_pi/recognition/flow.toml
 
 # Local runtime data and private biometric records (never commit real user data)
 data/
