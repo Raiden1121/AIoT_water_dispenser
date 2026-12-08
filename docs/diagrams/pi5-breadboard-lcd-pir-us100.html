@@ -132,7 +132,7 @@
 
   <section>
     <h2>01 · 針腳與麵包板孔位</h2>
-    <p class="sub">Pi 5 的 40-pin 排針以實體 Pin 1 在左上角觀看。右側 MB102 是孔位地圖，彩色孔在下方逐線表有對應；空白孔未使用。</p>
+    <p class="sub">Pi 5 正面俯視、USB／網路孔朝下時，40-pin 排針在板子的右側；Pin 1 是排針左上角、靠板內側的腳。右側 MB102 是孔位地圖，彩色孔在下方逐線表有對應；空白孔未使用。</p>
     <div class="legend"><span><i style="background:#64b7ee"></i>3.3V</span><span><i style="background:#ed8b82"></i>5V</span><span><i style="background:#8ca4b0"></i>GND</span><span><i style="background:#45b0d1"></i>搬線／新增</span><span><i style="background:#f5bb61"></i>流量規劃</span><span><i style="background:#b9a2dd"></i>繼電器保留</span></div>
     <div class="pair">
       <div class="pinboard"><div class="pinboard-title"><span>Pi 5 · 40-pin 排針</span><span>Pin 1 ↖</span></div><div class="pin-grid" id="pinGrid"></div></div>
@@ -143,7 +143,7 @@
 
   <section>
     <h2>02 · 實體相接示意圖</h2>
-    <p class="sub">照實物位置畫出 Pi 5、MB102 和模組。先選模組，再點圖上的線或上方接線名稱；選中的實線會突出，其他線淡化。手機可在圖上左右滑動。</p>
+    <p class="sub">Pi 5 以正面俯視、USB／網路孔朝下呈現：GPIO 排針在板右側，奇數腳靠板內側。先選模組，再點圖上的線或上方接線名稱；選中的實線會突出，其他線淡化。手機可在圖上左右滑動。</p>
     <div class="tabs" id="physicalTabs" role="group" aria-label="實體接線圖模組">
       <button type="button" class="active" data-scene="lcd">LCD</button>
       <button type="button" data-scene="pir">PIR</button>
@@ -272,7 +272,7 @@
   const physicalNotes={
     lcd:'LCD：Pi Pin 1/6 先供左側 3V3/GND 軌，VCC、GND、LED 接軌；CS、RESET、DC、MOSI、SCK 仍從 Pi 直連 LCD。底部五條彩線繞過麵包板。',
     pir:'PIR：Pi Pin 2/14 供右側 5V/GND 軌；OUT 走 E13↔A13 到 Pi Pin 13/GPIO27。先量 OUT 最高電位 ≤3.3V，最後才接 GPIO。',
-    us:'US-100：拔除背面模式跳帽，以 3.3V 供電；TRIG/TX 走 E16↔A16 到 Pi Pin 11/GPIO17，ECHO/RX 走 E17↔A17 到 Pi Pin 15/GPIO22；第二個 GND 留空。',
+    us:'US-100：拔除背面模式跳帽，以 3.3V 供電；TRIG/TX 走 E16↔A16 到 Pi Pin 11/GPIO17，ECHO/RX 走 E17↔A17 到 Pi Pin 15/GPIO22；兩個 GND 可只接一個，或都接同一 GND 軌。',
     flow:'YF-S401 是後續規劃：紅/黑線到右 5V/GND，黃線到 E20；R1 D20–D24 與 R2 C24–左 GND24 分壓後，A24 才到 Pin29/GPIO5。先量節點電位。',
     relay:'繼電器只保留 GPIO6/Pin31 與 A28/E28，圖上沒有接線。三針控制端、觸發極性、3.3V 相容性及泵負載未核對，不能依線色插電。'
   };
@@ -287,7 +287,7 @@
   };
   const sx={L3:370,LG:400,A:445,B:470,C:495,D:520,E:545,F:615,G:640,H:665,I:690,J:715,R5:770,RG:800};
   const by=row=>155+(row-1)*24;
-  const pp=n=>({x:n%2?940:975,y:255+(Math.ceil(n/2)-1)*27});
+  const pp=n=>({x:n%2?1190:1225,y:255+(Math.ceil(n/2)-1)*27});
   const circle=(x,y,r,fill,stroke='#fff',sw=2)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
   const label=(x,y,value,size=13,fill='#294358',anchor='start',weight=700)=>`<text x="${x}" y="${y}" fill="${fill}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" font-family="system-ui, Noto Sans TC, sans-serif">${value}</text>`;
   const boardName=(slot,row)=>({L3:'左 + 3.3V 軌',LG:'左 − GND 軌',R5:'右 + 5V 軌',RG:'右 − GND 軌'}[slot]||slot)+`${['L3','LG','R5','RG'].includes(slot)?'第':''}${row}${['L3','LG','R5','RG'].includes(slot)?'孔':''}`;
@@ -317,7 +317,7 @@
     ports.forEach((name,i)=>portY[name]=top+i*step);
     const selected=new Set(sceneWires[scene].filter(w=>w[0]==='pi').map(w=>w[1]));
     if(scene==='relay')selected.add(31);
-    let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 1120" role="group" aria-label="Pi 5、MB102 與 ${sceneNames[scene]} 實體相接圖"><rect width="1300" height="1120" fill="#fff"/>`;
+    let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 1120" role="group" aria-label="Pi 5、MB102 與 ${sceneNames[scene]} 實體相接圖"><rect width="1480" height="1120" fill="#fff"/>`;
     s+=label(44,54,scene==='flow'?'YF-S401 · 候選分壓':scene==='relay'?'HW-307 · 保留位置':scene==='us'?'US-100 · 實體相接':scene.toUpperCase()+' · 實體相接',24,'#18384d');
     s+=label(44,80,scene==='relay'?'虛線圈是預留孔；沒有任何繼電器或泵線已接。':'彩線末端落在真實排針或麵包板孔位；同一模組的線同時顯示。',14,'#607783');
     // MB102: both side rails and the 30 visible A-E / F-J strips.
@@ -336,16 +336,19 @@
     s+=label(580,900,'中間溝槽不導通',12,'#65777e','middle');
     // Raspberry Pi board with 40 physical pins in two columns.
     s+=`<rect x="900" y="180" width="340" height="680" rx="25" fill="#167450" stroke="#0f5a40" stroke-width="4"/>`;
-    s+=`<rect x="915" y="228" width="80" height="555" rx="12" fill="#133d32"/>`;
-    s+=label(1040,215,'Raspberry Pi 5',23,'#f7fff9');s+=label(1020,245,'40-pin · Pin 1 ↖',14,'#e6f9e8');
-    s+=`<rect x="1040" y="280" width="165" height="130" rx="10" fill="#235c49" stroke="#62a783"/>`;
-    s+=label(1122,347,'RP1 / CPU',18,'#c9f1d5','middle');
-    s+=`<rect x="1035" y="700" width="175" height="91" rx="8" fill="#124634" stroke="#6dac88"/>`;
-    s+=label(1122,754,'USB / Ethernet',15,'#d6f1df','middle');
+    s+=`<rect x="1170" y="228" width="65" height="555" rx="12" fill="#133d32"/>`;
+    s+=label(925,215,'Raspberry Pi 5',23,'#f7fff9');s+=label(925,245,'正面俯視 · USB／網路孔朝下',13,'#e6f9e8');
+    s+=label(1190,223,'Pin 1 ↓',12,'#fff7c0','middle');
+    s+=`<rect x="885" y="270" width="35" height="45" rx="5" fill="#becace" stroke="#476256"/>`;
+    s+=label(935,285,'USB-C 電源',11,'#e6f9e8');
+    s+=`<rect x="935" y="315" width="170" height="130" rx="10" fill="#235c49" stroke="#62a783"/>`;
+    s+=label(1020,389,'RP1 / CPU',18,'#c9f1d5','middle');
+    s+=`<rect x="925" y="785" width="200" height="75" rx="8" fill="#124634" stroke="#6dac88"/>`;
+    s+=label(1025,828,'USB / Ethernet',15,'#d6f1df','middle');
     for(let row=1;row<=20;row++){
       for(const n of [2*row-1,2*row]){const p=pp(n),active=selected.has(n);s+=circle(p.x,p.y,active?8:5,active?'#ffd65f':'#d8bc64','#263f34',1.5);s+=label(p.x,p.y-10,String(n),10,active?'#fff7c0':'#cde6d0','middle');}
       const names=[2*row-1,2*row].filter(n=>selected.has(n)).map(n=>`Pin ${n} ${pinNames[n]}`);
-      if(names.length)s+=label(1010,pp(2*row).y+4,names.join(' / '),12,'#fff5cb');
+      if(names.length)s+=label(1260,pp(2*row).y+4,names.join(' / '),12,'#29475a');
     }
     // Only the selected component is shown, in the same physical location.
     const boardColor={lcd:'#ba3f39',pir:'#3d9a6b',us:'#3e9467',flow:'#e3eaeb',relay:'#2768aa'}[scene];
@@ -387,10 +390,10 @@
       let pts;
       if(ak==='pi'&&bk==='mod'){
         const i=direct++;const px=840+i*8,ly=962+i*21,lx=305+i*5;
-        pts=aa%2===0?[[from.x,from.y],[1000,from.y],[1000,from.y+11],[px,from.y+11],[px,ly],[lx,ly],[lx,to.y],[to.x,to.y]]:[[from.x,from.y],[px,from.y],[px,ly],[lx,ly],[lx,to.y],[to.x,to.y]];
+        pts=aa%2===0?[[from.x,from.y],[1250,from.y],[1250,from.y+11],[px,from.y+11],[px,ly],[lx,ly],[lx,to.y],[to.x,to.y]]:[[from.x,from.y],[px,from.y],[px,ly],[lx,ly],[lx,to.y],[to.x,to.y]];
       } else if((ak==='pi'&&bk==='bb')||(ak==='bb'&&bk==='pi')){
         const i=piBb++;const px=838+i*7;
-        pts=aa%2===0?[[from.x,from.y],[1000,from.y],[1000,from.y+11],[px,from.y+11],[px,to.y],[to.x,to.y]]:[[from.x,from.y],[px,from.y],[px,to.y],[to.x,to.y]];
+        pts=aa%2===0?[[from.x,from.y],[1250,from.y],[1250,from.y+11],[px,from.y+11],[px,to.y],[to.x,to.y]]:[[from.x,from.y],[px,from.y],[px,to.y],[to.x,to.y]];
       } else {
         const i=bbMod++;const px=306+i*4;
         pts=[[from.x,from.y],[px,from.y],[px,to.y],[to.x,to.y]];
