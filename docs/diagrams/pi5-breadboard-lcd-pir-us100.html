@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Pi 5 × MB102 接線圖｜小水滴</title>
+  <style>
+    :root { color-scheme: light; --ink:#172838; --muted:#526575; --line:#d8e2e8; --paper:#f3f7f9; --card:#fff; --blue:#1974b7; --red:#d34e49; --orange:#d87921; --teal:#178a86; --purple:#7862a7; --ground:#364956; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Noto Sans TC",sans-serif; }
+    a { color:#135d91; }
+    .wrap { max-width:1480px; margin:auto; padding:24px; }
+    header { background:#122f46; color:white; border-radius:20px; padding:28px 32px; box-shadow:0 12px 32px #16364b18; }
+    header h1 { font-size:clamp(26px,3vw,38px); line-height:1.2; margin:8px 0; letter-spacing:.02em; }
+    header p { max-width:920px; margin:8px 0 0; color:#d8e9f1; }
+    .eyebrow { color:#88d8e6; font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+    .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+    .chip { border-radius:999px; background:#24475c; color:#e9f7fc; padding:5px 11px; font-size:12px; font-weight:700; }
+    .chip.plan { background:#70542a; }
+    .top-note { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0; }
+    .note { border:1px solid #d6e4eb; border-left:5px solid var(--blue); background:white; border-radius:12px; padding:13px 16px; }
+    .note.warn { border-left-color:var(--orange); background:#fffbf3; }
+    .note strong { display:block; margin-bottom:3px; }
+    section { background:var(--card); border:1px solid var(--line); border-radius:18px; margin:18px 0; padding:20px 22px; box-shadow:0 4px 18px #152b3d08; }
+    h2 { font-size:22px; margin:0 0 6px; }
+    h3 { font-size:17px; margin:18px 0 8px; }
+    .sub { margin:0 0 16px; color:var(--muted); }
+    .legend { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px; }
+    .legend span { border:1px solid var(--line); border-radius:8px; padding:5px 9px; font-size:12px; font-weight:700; }
+    .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; }
+    .pair { display:grid; grid-template-columns:minmax(320px,440px) minmax(660px,1fr); gap:20px; align-items:start; }
+    .scroll { overflow-x:auto; max-width:100%; padding-bottom:8px; }
+    .pinboard { min-width:320px; border:1px solid var(--line); border-radius:14px; padding:14px; background:#f8fbfc; }
+    .pinboard-title { display:flex; justify-content:space-between; font-weight:800; margin-bottom:10px; }
+    .pin-grid { display:grid; grid-template-columns:1fr 1fr; gap:3px 6px; }
+    .pin { min-height:29px; display:flex; align-items:center; gap:6px; padding:3px 7px; border:1px solid #e0e8ec; border-radius:6px; background:#fff; font-size:11px; white-space:nowrap; }
+    .pin:nth-child(even) { justify-content:flex-end; }
+    .pin b { display:inline-flex; width:22px; height:22px; align-items:center; justify-content:center; flex:none; border-radius:5px; background:#e7edf1; font-size:11px; }
+    .pin.used { background:#e7f2f8; border-color:#8fc2dc; font-weight:700; }
+    .pin.future { background:#fff7e9; border-color:#e5c68c; }
+    .pin.power3 { background:#e8f2ff; border-color:#a6c7eb; }
+    .pin.power5 { background:#fff0ee; border-color:#e8b5b0; }
+    .pin.gnd { background:#eef1f3; border-color:#bac7cf; }
+    .breadboard { min-width:660px; border:1px solid #cfdde4; border-radius:15px; background:#f8f8f2; padding:13px 15px 18px; }
+    .bb-head,.bb-row { display:grid; grid-template-columns:28px 32px 32px repeat(5,28px) 15px repeat(5,28px) 32px 32px 28px; align-items:center; justify-items:center; gap:3px; width:max-content; margin:auto; }
+    .bb-head { margin-bottom:4px; font-size:11px; color:#5a6c75; font-weight:800; }
+    .bb-row { height:25px; border-radius:5px; position:relative; }
+    .bb-row:nth-child(even) { background:#eaf0f0; }
+    .bb-row.active { background:#e7f5f9; }
+    .bb-row.planned { background:#fff5e3; }
+    .bb-row.reserved { background:#f2edfa; }
+    .bb-row .num { font-size:10px; color:#62747c; }
+    .hole { width:10px; height:10px; border:1.5px solid #a6b3b9; border-radius:50%; background:#fff; position:relative; }
+    .hole.occupied { width:15px; height:15px; border-width:2px; border-color:#125d84; background:#45b0d1; }
+    .hole.planned-hole { border-color:#c67825; background:#f5bb61; }
+    .hole.reserved-hole { border-color:#8669ba; background:#b9a2dd; }
+    .hole.rail3 { border-color:#2383c9; background:#64b7ee; }
+    .hole.rail5 { border-color:#d9514b; background:#ed8b82; }
+    .hole.railg { border-color:#4e6675; background:#8ca4b0; }
+    .gap { width:12px; height:14px; background:#d1d8d5; border-radius:2px; }
+    .bb-caption { display:flex; gap:12px; flex-wrap:wrap; margin-top:11px; font-size:12px; color:#51636c; }
+    .bb-caption b { color:#20394b; }
+    .segment { border-top:2px dashed #b7c4c9; margin:12px 12px 0; padding-top:8px; color:#6b7b83; font-size:11px; text-align:center; }
+    .physical { border:1px solid #cbdce5; border-radius:14px; background:#fff; overflow:auto; }
+    .physical svg { display:block; width:100%; min-width:1120px; height:auto; }
+    .physical .connection { cursor:pointer; transition:opacity .18s ease; }
+    .physical svg.has-selection .connection:not(.selected) { opacity:.1; }
+    .physical .connection.selected .wire-core { stroke-width:5.5; }
+    .physical .connection.selected line:not(.wire-hit) { stroke-width:5.5; }
+    .physical .connection:focus-visible .wire-core { stroke-width:6; }
+    .physical .wire-hit { fill:none; stroke:transparent; stroke-width:20; pointer-events:stroke; }
+    .wire-picker { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0; }
+    .wire-picker button { cursor:pointer; border:1px solid #bdcbd3; border-radius:8px; background:#fff; padding:7px 10px; color:#294358; font:inherit; font-size:12px; font-weight:750; }
+    .wire-picker button.active { border-color:#174f72; background:#e7f4fa; box-shadow:inset 0 0 0 1px #174f72; }
+    .wire-picker button:focus-visible { outline:3px solid #174f72; outline-offset:2px; }
+    .wire-dot { display:inline-block; width:11px; height:11px; margin-right:6px; border-radius:50%; background:var(--wire-color); border:1px solid #8799a0; vertical-align:-1px; }
+    .wire-detail { min-height:42px; margin:0 0 12px; padding:9px 12px; border-radius:9px; background:#eaf3f7; color:#173b50; font-size:13px; line-height:1.6; }
+    .physical-note { color:#5e7480; font-size:12px; margin:10px 0 0; }
+    .tabs { display:flex; gap:7px; flex-wrap:wrap; margin:0 0 13px; }
+    .tabs button { cursor:pointer; border:1px solid #b9cbd5; background:#fff; color:#304b5d; border-radius:8px; padding:7px 12px; font:inherit; font-size:12px; font-weight:800; }
+    .tabs button.active { color:#fff; background:#174f72; border-color:#174f72; }
+    .lane-list { min-width:860px; display:grid; gap:7px; }
+    .lane { display:grid; grid-template-columns:115px 178px minmax(24px,1fr) 178px minmax(24px,1fr) 210px; gap:7px; align-items:center; min-height:48px; }
+    .lane[hidden] { display:none; }
+    .lane .tag { font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.04em; }
+    .node { min-height:44px; border:1px solid #cad8df; border-radius:9px; display:flex; align-items:center; padding:5px 9px; background:#f9fbfc; font-size:12px; font-weight:750; }
+    .node.mid { background:#eaf3f7; }
+    .trace { height:3px; background:var(--trace,#5889a2); position:relative; }
+    .trace::after { content:""; position:absolute; right:0; top:-4px; border-left:7px solid var(--trace,#5889a2); border-top:5px solid transparent; border-bottom:5px solid transparent; }
+    .lane.direct .node.mid { background:#f0f4fb; }
+    .lane.future .node { border-style:dashed; background:#fff9ef; }
+    .lane.future .trace { background:repeating-linear-gradient(90deg,var(--trace,#b68239) 0 7px,transparent 7px 12px); }
+    .lane.future .trace::after { border-left-color:var(--trace,#b68239); }
+    .lane.reserved .node { background:#f6f2fc; border-color:#c8b8df; }
+    .lane.reserved .trace { height:auto; background:none; border:0; text-align:center; color:#8669a1; font-size:11px; font-weight:800; }
+    .lane.reserved .trace::before { content:"尚未接線"; }
+    .lane.reserved .trace::after { display:none; }
+    .lane small { display:block; color:#5f7280; font-size:10px; font-weight:500; }
+    .table-scroll { overflow:auto; }
+    table { width:100%; border-collapse:collapse; min-width:720px; font-size:13px; }
+    th,td { text-align:left; vertical-align:top; padding:9px 10px; border-bottom:1px solid #e3eaf0; }
+    th { background:#eef4f7; position:sticky; top:0; }
+    tr.future-row { background:#fffaf0; }
+    .flow-diagram { display:grid; grid-template-columns:1fr auto 1fr auto 1fr auto 1fr; align-items:center; gap:8px; max-width:940px; }
+    .flow-diagram span { border:1px solid #cbdbe2; background:#f8fbfc; border-radius:9px; padding:11px; text-align:center; font-weight:800; }
+    .flow-diagram b { color:#1974b7; }
+    .caution { border-radius:12px; background:#fff8e9; border:1px solid #ebd5a8; padding:12px 15px; margin:12px 0; }
+    .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; counter-reset:step; padding:0; list-style:none; }
+    .steps li { border:1px solid #dce6eb; border-radius:10px; padding:12px; background:#f9fbfc; }
+    .steps li::before { counter-increment:step; content:counter(step,decimal-leading-zero); display:block; font-weight:900; color:#1776ab; margin-bottom:5px; }
+    footer { color:#657984; font-size:12px; padding:0 4px 24px; }
+    @media(max-width:1000px) { .top-note,.pair { grid-template-columns:1fr; } .steps { grid-template-columns:repeat(2,1fr); } }
+    @media(max-width:620px) { .wrap { padding:10px; } header { padding:20px; border-radius:14px; } section { padding:16px 13px; } .top-note { gap:8px; } .steps { grid-template-columns:1fr; } .flow-diagram { grid-template-columns:1fr; } .flow-diagram b { transform:rotate(90deg); text-align:center; } }
+    @media print { body { background:#fff; } .wrap { max-width:none; padding:0; } section,header { box-shadow:none; break-inside:avoid; } .tabs { display:none; } .lane[hidden] { display:grid; } .scroll { overflow:visible; } a { color:#123e5b; } }
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="eyebrow">小水滴 · 硬體接線規劃 / 2026-12-07</div>
+    <h1>Raspberry Pi 5 × MB102 接線圖</h1>
+    <p>保留已能運作的 LCD SPI 直連腳位；把 LCD 電源與 PIR 搬至麵包板，再預留 US-100 超音波、YF-S401 流量與 HW-307 繼電器的位置。圖中的「規劃」線尚未代表已接好或可啟動水泵。</p>
+    <div class="chips"><span class="chip">實體 Pin 與 BCM GPIO 分開標</span><span class="chip">LCD 訊號維持直連</span><span class="chip plan">流量／繼電器是後續規劃</span></div>
+  </header>
+
+  <div class="top-note">
+    <div class="note"><strong>MB102 方向</strong>A–E 同排相通；F–J 同排相通；中間溝槽不通。圖只使用第 1–30 排與上段電源軌。</div>
+    <div class="note warn"><strong>電源軌別接錯</strong>左紅＝3.3V，右紅＝5V；兩條紅軌不能互接。左右 GND 各有一條 Pi GND 來源線。</div>
+    <div class="note warn"><strong>接電前確認</strong>斷電量電源軌導通／分段；PIR OUT 先量到 ≤3.3V；US-100 背面模式跳帽拔除後才用 TRIG/ECHO。</div>
+  </div>
+
+  <section>
+    <h2>01 · 針腳與麵包板孔位</h2>
+    <p class="sub">Pi 5 的 40-pin 排針以實體 Pin 1 在左上角觀看。右側 MB102 是孔位地圖，彩色孔在下方逐線表有對應；空白孔未使用。</p>
+    <div class="legend"><span><i style="background:#64b7ee"></i>3.3V</span><span><i style="background:#ed8b82"></i>5V</span><span><i style="background:#8ca4b0"></i>GND</span><span><i style="background:#45b0d1"></i>搬線／新增</span><span><i style="background:#f5bb61"></i>流量規劃</span><span><i style="background:#b9a2dd"></i>繼電器保留</span></div>
+    <div class="pair">
+      <div class="pinboard"><div class="pinboard-title"><span>Pi 5 · 40-pin 排針</span><span>Pin 1 ↖</span></div><div class="pin-grid" id="pinGrid"></div></div>
+      <div class="scroll"><div class="breadboard"><div class="bb-head" id="bbHead"></div><div id="bbRows"></div><div class="segment">此處只畫上半段 1–30 排；實物電源軌若中斷，請先量測，不要假定下半段相通。</div><div class="bb-caption"><span><b>左 +</b> 3V3：1 Pin1、3 LCD VCC、5 LCD LED、9 US VCC</span><span><b>左 −</b> GND：2 Pin6、4 LCD、10 US、24 R2 規劃</span><span><b>右 +</b> 5V：1 Pin2、5 PIR、9 YF 規劃</span><span><b>右 −</b> GND：3 Pin14、6 PIR、10 YF 規劃</span></div></div></div>
+    </div>
+    <p class="sub" style="margin-top:13px">Pi 實體 <b>Pin 17 = 3.3V 電源</b>；<b>GPIO17 = 實體 Pin 11</b>。兩者不同，圖中超音波 TRIG 使用的是 Pin 11。</p>
+  </section>
+
+  <section>
+    <h2>02 · 實體相接示意圖</h2>
+    <p class="sub">照實物位置畫出 Pi 5、MB102 和模組。先選模組，再點圖上的線或上方接線名稱；選中的實線會突出，其他線淡化。手機可在圖上左右滑動。</p>
+    <div class="tabs" id="physicalTabs" role="group" aria-label="實體接線圖模組">
+      <button type="button" class="active" data-scene="lcd">LCD</button>
+      <button type="button" data-scene="pir">PIR</button>
+      <button type="button" data-scene="us">US-100</button>
+      <button type="button" data-scene="flow">YF-S401 規劃</button>
+      <button type="button" data-scene="relay">繼電器保留</button>
+    </div>
+    <div class="wire-picker" id="wirePicker" role="group" aria-label="選擇單條接線"></div>
+    <div class="wire-detail" id="wireDetail" aria-live="polite"></div>
+    <div class="physical" id="physicalDiagram"></div>
+    <p class="physical-note" id="physicalNote"></p>
+  </section>
+
+  <section>
+    <h2>03 · 逐線對照</h2>
+    <p class="sub">左起依序看 Pi／電源軌、麵包板孔位或「直連」、模組接頭。這份表輔助上方的實體圖；手機可左右滑動看每條線的另一端。</p>
+    <div class="tabs" role="group" aria-label="接線類別">
+      <button type="button" class="active" data-filter="all">全部</button>
+      <button type="button" data-filter="power">電源與接地</button>
+      <button type="button" data-filter="lcd">LCD 直連</button>
+      <button type="button" data-filter="pir">PIR</button>
+      <button type="button" data-filter="us">US-100</button>
+      <button type="button" data-filter="future">後續擴充</button>
+    </div>
+    <div class="scroll"><div class="lane-list" id="laneList"></div></div>
+  </section>
+
+  <section>
+    <h2>04 · 完整接點表</h2>
+    <p class="sub">同一排 A–E 才互通。電源軌孔位採「左／右、+／−、第幾孔」標法；請照實物上段軌對應，不跨過斷點。</p>
+    <div class="table-scroll"><table><thead><tr><th>狀態／用途</th><th>Pi 實體腳</th><th>MB102 孔位</th><th>模組端／條件</th></tr></thead><tbody id="wireTable"></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>05 · YF-S401 與繼電器擴充規劃</h2>
+    <p class="sub">下列位置先保留，和上方已使用的 GPIO8／10／11／24／25／27、超音波候選 GPIO17／22 不衝突。流量與出水控制程式尚未加入。</p>
+    <h3>YF-S401：5V 脈波先分壓</h3>
+    <div class="flow-diagram"><span>黃線 → E20<br><small>感測器脈波</small></span><b>→</b><span>R1 10 kΩ<br><small>D20 ↔ D24</small></span><b>→</b><span>節點 A24/C24/D24<br><small>→ Pin 29 / GPIO5</small></span><b>↓</b><span>R2 10 kΩ → GND<br><small>C24 ↔ 左 − 第24孔</small></span></div>
+    <div class="caution">候選電源：紅線 → 右 + 5V 第9孔，黑線 → 右 − GND 第10孔。R1、R2 各 10 kΩ，在 5V 高脈波時 GPIO 節點約 2.5V；先在節點對 GND 量測 ≤3.3V，最後才接 Pi Pin 29。不可把黃線直接插到 GPIO。水路候選順序：水箱 → 泵 → 依殼上箭頭方向的流量計 → 出水口。</div>
+    <h3>HW-307／FL-3FF-S-Z：只保留控制位置</h3>
+    <p>照片確認繼電器本體是 <b>5VDC 線圈</b>，螺絲端子由上到下標示 <b>常開 NO／公共 COM／常閉 NC</b>；預留 <b>Pi Pin 31 / GPIO6</b> 與 <b>A28/E28</b>。三針控制接頭的絲印被線遮住，尚不能按紅、黑、白線色判定 VCC／GND／IN，也不能確定 3.3V GPIO 能可靠關閉。此位置目前不插線。</p>
+    <p><b>待驗證的泵電源概念：</b>獨立 5V 正極 → 保護與實體停泵 → 獨立逾時監督 → COM → NO → 泵正極；泵負極回獨立 5V 負極。這是功能方塊順序，接頭、保護元件、DC 馬達負載及實際接線仍需確認。</p>
+    <div class="caution">泵的供電與電流不走 Pi 5V 腳或 MB102。之後應規劃獨立 5V 電源、保護／實體停泵、預設斷開的開關、泵，再驗證啟動電流、感性負載與失電狀態。繼電器外殼的 10A 印字不是水泵負載驗收。</div>
+  </section>
+
+  <section>
+    <h2>06 · 搬線與驗證順序</h2>
+    <ol class="steps"><li>關閉 Pi 與所有外部電源；認出 Pi Pin 1、MB102 上段軌與中間斷點。用導通檔確認 3V3／5V 軌沒有互通。</li><li>先接四條供電來源：Pin1→左+1、Pin6→左−2、Pin2→右+1、Pin14→右−3。接 LCD VCC/LED/GND 到左軌；五條 LCD 訊號保留直連，單獨驗證畫面。</li><li>PIR VCC/GND 改接右軌；OUT 先量最高電位 ≤3.3V，再經 E13/A13 接回 Pin13/GPIO27，驗證待機與喚醒。</li><li>US-100 先拔背面模式跳帽，按圖接 3V3/GND、A16/E16、A17/E17。YF-S401／繼電器先照規劃備料與核對，勿與目前辨識流程一併啟動泵。</li></ol>
+  </section>
+  <section>
+    <h2>核對來源與圖的範圍</h2>
+    <p class="sub">這是離線接線說明及擴充規劃；照片、資料表與線色都不能取代實物電壓、電流、流量、漏水與失電測試。</p>
+    <ul><li><a href="https://www.raspberrypi.com/documentation/computers/raspberry-pi.html">Raspberry Pi 官方 40-pin 與 RP1 GPIO 電位表</a></li><li><a href="https://learn.adafruit.com/ultrasonic-sonar-distance-sensors/pinouts">Adafruit US-100 腳位與跳帽模式</a></li><li><a href="https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/anatomy-of-a-breadboard">SparkFun 麵包板內部導通</a></li><li><a href="https://www.mantech.co.za/Datasheets/Products/YF-S401_SEA.pdf">SEA YF-S401 資料表</a></li><li><a href="https://www.hwkitchen.cz/user/related_files/rele-fl-3ff-s-z-datasheet-pdf.pdf">FL-3FF 繼電器本體資料表</a></li></ul>
+  </section>
+  <footer>小水滴 AIoT Smart Dispenser · 圖示為規劃座標，不表示真機接線或安全關卡已驗收。</footer>
+</main>
+<script>
+(() => {
+  const pinNames = [null,'3V3','5V','GPIO2','5V','GPIO3','GND','GPIO4','GPIO14','GND','GPIO15','GPIO17','GPIO18','GPIO27','GND','GPIO22','GPIO23','3V3','GPIO24','GPIO10','GND','GPIO9','GPIO25','GPIO11','GPIO8','GND','GPIO7','GPIO0','GPIO1','GPIO5','GND','GPIO6','GPIO12','GPIO13','GND','GPIO19','GPIO16','GPIO26','GPIO20','GND','GPIO21'];
+  const pinUses = {1:'左 +',2:'右 +',6:'左 −',11:'US TRIG',13:'PIR OUT',14:'右 −',15:'US ECHO',18:'LCD RESET',19:'LCD MOSI',22:'LCD DC',23:'LCD SCK',24:'LCD CS',29:'YF 脈波',31:'繼電器'};
+  const pinGrid = document.getElementById('pinGrid');
+  for (let row=0;row<20;row++) for (const n of [row*2+1,row*2+2]) {
+    const el=document.createElement('div');
+    el.className='pin '+([1,17].includes(n)?'power3 ':[2,4].includes(n)?'power5 ':pinNames[n]==='GND'?'gnd ':'')+(pinUses[n]?'used ':'')+([29,31].includes(n)?'future':'');
+    el.innerHTML=n%2?`<b>${n}</b><span>${pinNames[n]}${pinUses[n]?` · ${pinUses[n]}`:''}</span>`:`<span>${pinNames[n]}${pinUses[n]?` · ${pinUses[n]}`:''}</span><b>${n}</b>`;
+    pinGrid.appendChild(el);
+  }
+  const holes={
+    '13':{A:'Pi13',E:'PIR OUT'},'16':{A:'Pi11',E:'US TRIG'},'17':{A:'Pi15',E:'US ECHO'},
+    '20':{D:'R1',E:'YF 黃'},'24':{A:'Pi29',C:'R2',D:'R1'},'28':{A:'Pi31',E:'Relay IN'}
+  };
+  const rails={L3:{1:'Pi Pin1',3:'LCD VCC',5:'LCD LED',9:'US VCC'},LG:{2:'Pi Pin6',4:'LCD GND',10:'US GND',24:'R2 GND'},R5:{1:'Pi Pin2',5:'PIR VCC',9:'YF 紅'},RG:{3:'Pi Pin14',6:'PIR GND',10:'YF 黑'}};
+  const head=['','左 +','左 −','A','B','C','D','E','','F','G','H','I','J','右 +','右 −',''];
+  document.getElementById('bbHead').innerHTML=head.map(x=>`<span>${x}</span>`).join('');
+  const rows=document.getElementById('bbRows');
+  for(let n=1;n<=30;n++){
+    const e=document.createElement('div');e.className='bb-row '+([13,16,17].includes(n)?'active':[20,24].includes(n)?'planned':n===28?'reserved':'');
+    const rail=(key,kind)=>{const name=rails[key][n];const planned=name&&(/YF|R2/.test(name));return `<span class="hole ${name?(planned?'planned-hole':kind):''}" title="${key} 第${n}孔${name?'：'+name:''}"></span>`};
+    const cell=letter=>{const name=holes[n]?.[letter];const kind=n===28?'reserved-hole':n>=20?'planned-hole':'occupied';return `<span class="hole ${name?kind:''}" title="${letter}${n}${name?'：'+name:''}"></span>`};
+    e.innerHTML=`<span class="num">${n}</span>${rail('L3','rail3')}${rail('LG','railg')}${'ABCDE'.split('').map(cell).join('')}<span class="gap"></span>${'FGHIJ'.split('').map(cell).join('')}${rail('R5','rail5')}${rail('RG','railg')}<span class="num">${n}</span>`;
+    rows.appendChild(e);
+  }
+  const wires=[
+    ['電源','power','Pi Pin 1 · 3V3','左 + 第1孔','左 3V3 上段軌','3V3'],
+    ['接地','power','Pi Pin 6 · GND','左 − 第2孔','左 GND 上段軌','GND'],
+    ['電源','power','Pi Pin 2 · 5V','右 + 第1孔','右 5V 上段軌','5V'],
+    ['接地','power','Pi Pin 14 · GND','右 − 第3孔','右 GND 上段軌','GND'],
+    ['LCD','power','左 + 第3孔','3V3 軌','LCD VCC','3V3'],
+    ['LCD','power','左 + 第5孔','3V3 軌','LCD LED','3V3'],
+    ['LCD','power','左 − 第4孔','GND 軌','LCD GND','GND'],
+    ['LCD CS','lcd','Pi Pin 24 · GPIO8','直連，不進麵包板','LCD CS','SIGNAL'],
+    ['LCD RESET','lcd','Pi Pin 18 · GPIO24','直連，不進麵包板','LCD RESET','SIGNAL'],
+    ['LCD DC','lcd','Pi Pin 22 · GPIO25','直連，不進麵包板','LCD DC','SIGNAL'],
+    ['LCD MOSI','lcd','Pi Pin 19 · GPIO10','直連，不進麵包板','LCD SDI / MOSI','SIGNAL'],
+    ['LCD SCK','lcd','Pi Pin 23 · GPIO11','直連，不進麵包板','LCD SCK','SIGNAL'],
+    ['PIR','pir','右 + 第5孔','5V 軌','PIR VCC','5V'],
+    ['PIR','pir','右 − 第6孔','GND 軌','PIR GND','GND'],
+    ['PIR OUT','pir','Pi Pin 13 · GPIO27','A13 ↔ E13','PIR OUT · 先量 ≤3.3V','SIGNAL'],
+    ['US-100','us','左 + 第9孔','3V3 軌','US-100 VCC','3V3'],
+    ['US-100','us','左 − 第10孔','GND 軌','US-100 第一個 GND','GND'],
+    ['US TRIG','us','Pi Pin 11 · GPIO17','A16 ↔ E16','US-100 TRIG/TX','SIGNAL'],
+    ['US ECHO','us','Pi Pin 15 · GPIO22','A17 ↔ E17','US-100 ECHO/RX','SIGNAL'],
+    ['YF 電源','future','右 + 第9孔','5V 軌 · 規劃','YF 紅線 VCC','5V'],
+    ['YF 接地','future','右 − 第10孔','GND 軌 · 規劃','YF 黑線 GND','GND'],
+    ['YF 脈波','future','YF 黃線','E20 ↔ D20 → R1 10kΩ','D24 / A24 → Pi Pin29','FUTURE'],
+    ['YF 分壓','future','節點 C24','R2 10kΩ','左 − 第24孔 GND','FUTURE'],
+    ['繼電器','reserved','Pi Pin 31 · GPIO6','A28 / E28 保留','HW-307 IN 未接','RESERVED']
+  ];
+  const colors={GND:'#5d7480','3V3':'#3d91ce','5V':'#d05c55',SIGNAL:'#188b88',FUTURE:'#c1832e',RESERVED:'#9a7bb3'};
+  const laneList=document.getElementById('laneList'), wireTable=document.getElementById('wireTable');
+  for(const [label,group,source,via,dest,kind] of wires){
+    const planned=group==='future'||group==='reserved';
+    const row=document.createElement('div');row.className=`lane ${group} ${group==='lcd'?'direct':''} ${planned?'future':''}`;row.dataset.group=group;row.style.setProperty('--trace',colors[kind]);
+    row.innerHTML=`<span class="tag" style="color:${colors[kind]}">${label}${planned?' · 規劃':''}</span><span class="node">${source}</span><span class="trace"></span><span class="node mid">${via}</span><span class="trace"></span><span class="node">${dest}</span>`;
+    laneList.appendChild(row);
+    const tr=document.createElement('tr');if(planned)tr.className='future-row';tr.innerHTML=`<td>${planned?'規劃 · ':''}${label}</td><td>${source.includes('Pi Pin')?source:dest.includes('Pi Pin')?dest:'—'}</td><td>${via}</td><td>${dest}</td>`;wireTable.appendChild(tr);
+  }
+  document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
+    document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('active',b===button));
+    const filter=button.dataset.filter;
+    document.querySelectorAll('.lane').forEach(row=>row.hidden=filter!=='all'&&row.dataset.group!==filter);
+  }));
+
+  // The physical view deliberately shows one module at a time: wires stay visible
+  // and keep the same Pi, breadboard and module positions in every view.
+  const physicalNotes={
+    lcd:'LCD：Pi Pin 1/6 先供左側 3V3/GND 軌，VCC、GND、LED 接軌；CS、RESET、DC、MOSI、SCK 仍從 Pi 直連 LCD。底部五條彩線繞過麵包板。',
+    pir:'PIR：Pi Pin 2/14 供右側 5V/GND 軌；OUT 走 E13↔A13 到 Pi Pin 13/GPIO27。先量 OUT 最高電位 ≤3.3V，最後才接 GPIO。',
+    us:'US-100：拔除背面模式跳帽，以 3.3V 供電；TRIG/TX 走 E16↔A16 到 Pi Pin 11/GPIO17，ECHO/RX 走 E17↔A17 到 Pi Pin 15/GPIO22；第二個 GND 留空。',
+    flow:'YF-S401 是後續規劃：紅/黑線到右 5V/GND，黃線到 E20；R1 D20–D24 與 R2 C24–左 GND24 分壓後，A24 才到 Pin29/GPIO5。先量節點電位。',
+    relay:'繼電器只保留 GPIO6/Pin31 與 A28/E28，圖上沒有接線。三針控制端、觸發極性、3.3V 相容性及泵負載未核對，不能依線色插電。'
+  };
+  const scenePorts={lcd:['VCC','GND','CS','RESET','DC','MOSI','SCK','LED'],pir:['VCC','OUT','GND'],us:['VCC','TRIG/TX','ECHO/RX','GND 1','GND 2'],flow:['紅 VCC','黃 PULSE','黑 GND'],relay:[]};
+  const sceneNames={lcd:'LCD',pir:'PIR',us:'US-100',flow:'YF-S401',relay:'繼電器'};
+  const sceneWires={
+    lcd:[['pi',1,'bb','L3',1,'#278fd0'],['pi',6,'bb','LG',2,'#394b55'],['bb','L3',3,'mod','VCC','#278fd0'],['bb','LG',4,'mod','GND','#394b55'],['bb','L3',5,'mod','LED','#278fd0'],['pi',24,'mod','CS','#cc6f24'],['pi',18,'mod','RESET','#744bb1'],['pi',22,'mod','DC','#cb4f83'],['pi',19,'mod','MOSI','#138c85'],['pi',23,'mod','SCK','#c3a01d']],
+    pir:[['pi',2,'bb','R5',1,'#dc554d'],['pi',14,'bb','RG',3,'#394b55'],['bb','R5',5,'mod','VCC','#dc554d'],['bb','RG',6,'mod','GND','#394b55'],['pi',13,'bb','A',13,'#138c85'],['bb','E',13,'mod','OUT','#138c85']],
+    us:[['pi',1,'bb','L3',1,'#278fd0'],['pi',6,'bb','LG',2,'#394b55'],['bb','L3',9,'mod','VCC','#278fd0'],['bb','LG',10,'mod','GND 1','#394b55'],['pi',11,'bb','A',16,'#138c85'],['bb','E',16,'mod','TRIG/TX','#138c85'],['pi',15,'bb','A',17,'#a45aaf'],['bb','E',17,'mod','ECHO/RX','#a45aaf']],
+    flow:[['pi',2,'bb','R5',1,'#dc554d'],['pi',14,'bb','RG',3,'#394b55'],['pi',6,'bb','LG',2,'#394b55'],['bb','R5',9,'mod','紅 VCC','#dc554d'],['bb','RG',10,'mod','黑 GND','#394b55'],['bb','E',20,'mod','黃 PULSE','#c38024'],['pi',29,'bb','A',24,'#c38024']],
+    relay:[]
+  };
+  const sx={L3:370,LG:400,A:445,B:470,C:495,D:520,E:545,F:615,G:640,H:665,I:690,J:715,R5:770,RG:800};
+  const by=row=>155+(row-1)*24;
+  const pp=n=>({x:n%2?940:975,y:255+(Math.ceil(n/2)-1)*27});
+  const circle=(x,y,r,fill,stroke='#fff',sw=2)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  const label=(x,y,value,size=13,fill='#294358',anchor='start',weight=700)=>`<text x="${x}" y="${y}" fill="${fill}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" font-family="system-ui, Noto Sans TC, sans-serif">${value}</text>`;
+  const boardName=(slot,row)=>({L3:'左 + 3.3V 軌',LG:'左 − GND 軌',R5:'右 + 5V 軌',RG:'右 − GND 軌'}[slot]||slot)+`${['L3','LG','R5','RG'].includes(slot)?'第':''}${row}${['L3','LG','R5','RG'].includes(slot)?'孔':''}`;
+  let currentWireCatalog=[];
+  function selectWire(index){
+    const diagram=document.getElementById('physicalDiagram'),svg=diagram.querySelector('svg');
+    const active=index!==null&&currentWireCatalog[index];
+    svg.classList.toggle('has-selection',!!active);
+    diagram.querySelectorAll('.connection').forEach(group=>{
+      const selected=!!active&&Number(group.dataset.wireIndex)===index;
+      group.classList.toggle('selected',selected);
+      group.setAttribute('aria-pressed',String(selected));
+      if(selected)group.parentNode.appendChild(group);
+    });
+    document.querySelectorAll('#wirePicker button').forEach(button=>{
+      const selected=active?Number(button.dataset.wireIndex)===index:button.dataset.wireIndex==='all';
+      button.classList.toggle('active',selected);
+      button.setAttribute('aria-pressed',String(selected));
+    });
+    document.getElementById('wireDetail').textContent=active?`${active.label}｜${active.detail}`:currentWireCatalog.length?'目前顯示此模組的全部接線。點選一條線，其他線會淡化。':'這個模組尚未確定可接線，圖中只標示保留位置。';
+  }
+  function renderPhysical(scene){
+    currentWireCatalog=[];
+    const ports=scenePorts[scene], portY={};
+    const top=ports.length===8?350:ports.length===5?370:435;
+    const step=ports.length===8?45:ports.length===5?50:65;
+    ports.forEach((name,i)=>portY[name]=top+i*step);
+    const selected=new Set(sceneWires[scene].filter(w=>w[0]==='pi').map(w=>w[1]));
+    if(scene==='relay')selected.add(31);
+    let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 1120" role="group" aria-label="Pi 5、MB102 與 ${sceneNames[scene]} 實體相接圖"><rect width="1300" height="1120" fill="#fff"/>`;
+    s+=label(44,54,scene==='flow'?'YF-S401 · 候選分壓':scene==='relay'?'HW-307 · 保留位置':scene==='us'?'US-100 · 實體相接':scene.toUpperCase()+' · 實體相接',24,'#18384d');
+    s+=label(44,80,scene==='relay'?'虛線圈是預留孔；沒有任何繼電器或泵線已接。':'彩線末端落在真實排針或麵包板孔位；同一模組的線同時顯示。',14,'#607783');
+    // MB102: both side rails and the 30 visible A-E / F-J strips.
+    s+=`<rect x="340" y="100" width="480" height="820" rx="22" fill="#f7f6ee" stroke="#bacbd0" stroke-width="3"/>`;
+    s+=label(360,130,'MB102 · 上段第 1–30 排',17,'#29475a');
+    for(const [x,stroke] of [[370,'#2e9ee1'],[400,'#597481'],[770,'#e5685f'],[800,'#597481']])s+=`<line x1="${x}" y1="150" x2="${x}" y2="865" stroke="${stroke}" stroke-width="3" opacity=".65"/>`;
+    s+=label(370,149,'左 + 3V3',12,'#1476b5','middle');s+=label(410,149,'左 − GND',12,'#415a67');
+    s+=label(753,149,'右 + 5V',12,'#bd3f39');s+=label(770,890,'右 − GND',12,'#415a67');
+    for(const [c,x] of Object.entries(sx))if(c.length===1)s+=label(x,905,c,12,'#5c6b72','middle');
+    for(let n=1;n<=30;n++){
+      const y=by(n);s+=label(424,y+4,String(n),11,'#687980','middle');s+=label(740,y+4,String(n),11,'#687980','middle');
+      if(n%5===0)s+=`<line x1="430" y1="${y+12}" x2="735" y2="${y+12}" stroke="#dde3de"/>`;
+      for(const x of Object.values(sx))s+=circle(x,y,4,'#fff','#a7b5b9',1.5);
+    }
+    s+=`<rect x="568" y="150" width="23" height="716" rx="5" fill="#d9dcd7"/>`;
+    s+=label(580,900,'中間溝槽不導通',12,'#65777e','middle');
+    // Raspberry Pi board with 40 physical pins in two columns.
+    s+=`<rect x="900" y="180" width="340" height="680" rx="25" fill="#167450" stroke="#0f5a40" stroke-width="4"/>`;
+    s+=`<rect x="915" y="228" width="80" height="555" rx="12" fill="#133d32"/>`;
+    s+=label(1040,215,'Raspberry Pi 5',23,'#f7fff9');s+=label(1020,245,'40-pin · Pin 1 ↖',14,'#e6f9e8');
+    s+=`<rect x="1040" y="280" width="165" height="130" rx="10" fill="#235c49" stroke="#62a783"/>`;
+    s+=label(1122,347,'RP1 / CPU',18,'#c9f1d5','middle');
+    s+=`<rect x="1035" y="700" width="175" height="91" rx="8" fill="#124634" stroke="#6dac88"/>`;
+    s+=label(1122,754,'USB / Ethernet',15,'#d6f1df','middle');
+    for(let row=1;row<=20;row++){
+      for(const n of [2*row-1,2*row]){const p=pp(n),active=selected.has(n);s+=circle(p.x,p.y,active?8:5,active?'#ffd65f':'#d8bc64','#263f34',1.5);s+=label(p.x,p.y-10,String(n),10,active?'#fff7c0':'#cde6d0','middle');}
+      const names=[2*row-1,2*row].filter(n=>selected.has(n)).map(n=>`Pin ${n} ${pinNames[n]}`);
+      if(names.length)s+=label(1010,pp(2*row).y+4,names.join(' / '),12,'#fff5cb');
+    }
+    // Only the selected component is shown, in the same physical location.
+    const boardColor={lcd:'#ba3f39',pir:'#3d9a6b',us:'#3e9467',flow:'#e3eaeb',relay:'#2768aa'}[scene];
+    s+=`<rect x="50" y="320" width="235" height="440" rx="20" fill="${boardColor}" stroke="#506b72" stroke-width="3"/>`;
+    if(scene==='lcd'){
+      s+=`<rect x="73" y="370" width="151" height="280" rx="8" fill="#172a38" stroke="#ddd" stroke-width="5"/>`;
+      s+=label(165,506,'LCD',27,'#a8d9eb','middle');
+    } else if(scene==='pir'){
+      s+=circle(165,540,78,'#e6e9e2','#d2ddd3',8)+label(165,545,'PIR',23,'#446b58','middle');
+    } else if(scene==='us'){
+      s+=circle(112,672,42,'#d7e5e8','#455d65',9)+circle(216,672,42,'#d7e5e8','#455d65',9)+label(165,746,'US-100 / Y401',16,'#fff','middle');
+    } else if(scene==='flow'){
+      s+=circle(168,540,86,'#f7fbfb','#b5c6cc',12)+label(168,535,'YF-S401',23,'#27495b','middle')+label(168,565,'水流 →',17,'#56727d','middle');
+    } else {
+      s+=`<rect x="75" y="405" width="178" height="230" rx="12" fill="#1a6fb5" stroke="#bedcf0" stroke-width="3"/>`;
+      s+=label(165,490,'FL-3FF-S-Z',20,'#fff','middle')+label(165,526,'5VDC',17,'#f4fbff','middle');
+      s+=label(165,668,'NO / COM / NC',14,'#fff','middle');
+      s+=label(165,709,'VCC / IN / GND 未辨識',13,'#fff','middle');
+    }
+    s+=label(165,342,scene==='lcd'?'SPI LCD':scene==='pir'?'PIR 人體感測':scene==='us'?'超音波 US-100':scene==='flow'?'水流量感測器':'HW-307 繼電器',15,scene==='flow'?'#284659':'#fff','middle');
+    for(const [name,y] of Object.entries(portY)){
+      s+=circle(285,y,7,'#ffc65d','#573e22',2);
+      s+=label(274,y+5,name,14,scene==='flow'?'#23485c':'#fff','end');
+    }
+    // Same-row strips are electrically joined under the breadboard.
+    const stripRows={pir:[13],us:[16,17],flow:[20,24]}[scene]||[];
+    for(const row of stripRows){const color=scene==='flow'?'#d7953b':'#46aaae';s+=`<line x1="445" y1="${by(row)}" x2="545" y2="${by(row)}" stroke="${color}" stroke-width="8" opacity=".32"/>`;}
+    let piBb=0,bbMod=0,direct=0;
+    function end(kind,a,b){return kind==='pi'?pp(a):kind==='bb'?{x:sx[a],y:by(b)}:{x:285,y:portY[a]};}
+    for(const [wireIndex,w] of sceneWires[scene].entries()){
+      let ak,aa,ab,bk,ba,bb,color;
+      if(w[0]==='pi'){
+        ak='pi';aa=w[1];bk=w[2];ba=w[3];
+        if(bk==='bb'){bb=w[4];color=w[5];}else color=w[4];
+      }else{
+        ak='bb';aa=w[1];ab=w[2];bk='mod';ba=w[4];color=w[5];
+      }
+      const from=end(ak,aa,ab),to=end(bk,ba,bb);
+      let pts;
+      if(ak==='pi'&&bk==='mod'){
+        const i=direct++;const px=840+i*8,ly=962+i*21,lx=305+i*5;
+        pts=aa%2===0?[[from.x,from.y],[1000,from.y],[1000,from.y+11],[px,from.y+11],[px,ly],[lx,ly],[lx,to.y],[to.x,to.y]]:[[from.x,from.y],[px,from.y],[px,ly],[lx,ly],[lx,to.y],[to.x,to.y]];
+      } else if((ak==='pi'&&bk==='bb')||(ak==='bb'&&bk==='pi')){
+        const i=piBb++;const px=838+i*7;
+        pts=aa%2===0?[[from.x,from.y],[1000,from.y],[1000,from.y+11],[px,from.y+11],[px,to.y],[to.x,to.y]]:[[from.x,from.y],[px,from.y],[px,to.y],[to.x,to.y]];
+      } else {
+        const i=bbMod++;const px=306+i*4;
+        pts=[[from.x,from.y],[px,from.y],[px,to.y],[to.x,to.y]];
+      }
+      const first=ak==='pi'?`Pi Pin ${aa}（${pinNames[aa]}）`:ak==='bb'?boardName(aa,ab):`${sceneNames[scene]} ${aa}`;
+      const last=bk==='pi'?`Pi Pin ${ba}（${pinNames[ba]}）`:bk==='bb'?boardName(ba,bb):`${sceneNames[scene]} ${ba}`;
+      const wireLabel=ak==='pi'&&bk==='mod'?`${ba} · Pi Pin ${aa} 直連`:bk==='mod'?`${ba} · ${first}`:`Pi Pin ${aa} → ${last}`;
+      currentWireCatalog.push({label:wireLabel,detail:`${first} ↔ ${last}${ak==='pi'&&bk==='mod'?'；不經麵包板':''}${['flow'].includes(scene)?'；後續規劃':''}`,color});
+      const path=pts.map(p=>p.join(',')).join(' ');
+      s+=`<g class="connection" data-wire-index="${wireIndex}" tabindex="0" role="button" aria-label="${wireLabel}" aria-pressed="false"><title>${wireLabel}</title>`;
+      s+=`<polyline points="${path}" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s+=`<polyline class="wire-core" points="${path}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s+=circle(from.x,from.y,7,color,'#fff',2)+circle(to.x,to.y,7,color,'#fff',2);
+      s+=`<polyline class="wire-hit" points="${path}" stroke-linejoin="round" stroke-linecap="round"/></g>`;
+    }
+    if(scene==='flow'){
+      const x1=sx.D,y1=by(20),y2=by(24),x2=sx.C,x3=sx.LG;
+      currentWireCatalog.push({label:'R1 10 kΩ 分壓電阻',detail:'D20 ↔ D24；後續規劃',color:'#c38024'});
+      s+=`<g class="connection" data-wire-index="${currentWireCatalog.length-1}" tabindex="0" role="button" aria-label="R1 10 kΩ 分壓電阻" aria-pressed="false"><title>R1 10 kΩ：D20 到 D24</title>`;
+      s+=`<line x1="${x1}" y1="${y1}" x2="${x1}" y2="${y1+30}" stroke="#c38024" stroke-width="4"/>`;
+      s+=`<rect x="${x1-11}" y="${y1+30}" width="22" height="36" rx="3" fill="#f4d17f" stroke="#9a6620" stroke-width="2"/>`;
+      s+=`<line x1="${x1}" y1="${y1+66}" x2="${x1}" y2="${y2}" stroke="#c38024" stroke-width="4"/>`;
+      s+=label(539,y1+57,'R1 10k',12,'#8d5c17');
+      s+=`<line class="wire-hit" x1="${x1}" y1="${y1}" x2="${x1}" y2="${y2}"/></g>`;
+      currentWireCatalog.push({label:'R2 10 kΩ 分壓電阻',detail:'C24 ↔ 左 − GND 軌第24孔；後續規劃',color:'#c38024'});
+      s+=`<g class="connection" data-wire-index="${currentWireCatalog.length-1}" tabindex="0" role="button" aria-label="R2 10 kΩ 分壓電阻" aria-pressed="false"><title>R2 10 kΩ：C24 到左 GND 第24孔</title>`;
+      s+=`<line x1="${x2}" y1="${y2}" x2="${x2-21}" y2="${y2}" stroke="#c38024" stroke-width="4"/>`;
+      s+=`<rect x="${x2-57}" y="${y2-10}" width="36" height="20" rx="3" fill="#f4d17f" stroke="#9a6620" stroke-width="2"/>`;
+      s+=`<line x1="${x2-57}" y1="${y2}" x2="${x3}" y2="${y2}" stroke="#c38024" stroke-width="4"/>`;
+      s+=label(456,y2+4,'R2',10,'#775012','middle');
+      s+=label(456,y2-16,'10 kΩ',11,'#8d5c17','middle');
+      s+=`<line class="wire-hit" x1="${x2}" y1="${y2}" x2="${x3}" y2="${y2}"/></g>`;
+    }
+    if(scene==='relay'){
+      const p=pp(31);s+=`<circle cx="${p.x}" cy="${p.y}" r="16" fill="none" stroke="#a781c1" stroke-width="3" stroke-dasharray="5 4"/>`;
+      for(const x of [sx.A,sx.E])s+=`<circle cx="${x}" cy="${by(28)}" r="15" fill="none" stroke="#a781c1" stroke-width="3" stroke-dasharray="5 4"/>`;
+      s+=label(730,1070,'保留 GPIO6 / Pin31 與 A28 / E28；沒有接線',19,'#8863a2','middle');
+    }
+    if(scene==='lcd')s+=label(650,1100,'底部五條訊號線繞過 MB102，保持 Pi ↔ LCD 直連',16,'#4c6880','middle');
+    s+='</svg>';
+    document.getElementById('physicalDiagram').innerHTML=s;
+    document.getElementById('physicalNote').textContent=physicalNotes[scene];
+    const picker=document.getElementById('wirePicker');
+    picker.replaceChildren();
+    if(currentWireCatalog.length){
+      const all=document.createElement('button');all.type='button';all.dataset.wireIndex='all';all.textContent='顯示全部';
+      all.addEventListener('click',()=>selectWire(null));picker.appendChild(all);
+      currentWireCatalog.forEach((wire,index)=>{
+        const button=document.createElement('button');button.type='button';button.dataset.wireIndex=String(index);
+        const dot=document.createElement('span');dot.className='wire-dot';dot.style.setProperty('--wire-color',wire.color);
+        button.append(dot,document.createTextNode(wire.label));
+        button.addEventListener('click',()=>selectWire(index));picker.appendChild(button);
+      });
+    }
+    selectWire(null);
+  }
+  renderPhysical('lcd');
+  document.getElementById('physicalDiagram').addEventListener('click',event=>{
+    const group=event.target.closest?.('.connection');
+    if(group)selectWire(Number(group.dataset.wireIndex));
+  });
+  document.getElementById('physicalDiagram').addEventListener('keydown',event=>{
+    if(event.key!=='Enter'&&event.key!==' ')return;
+    const group=event.target.closest?.('.connection');
+    if(group){event.preventDefault();selectWire(Number(group.dataset.wireIndex));}
+  });
+  document.querySelectorAll('#physicalTabs button').forEach(button=>button.addEventListener('click',()=>{
+    document.querySelectorAll('#physicalTabs button').forEach(b=>b.classList.toggle('active',b===button));
+    renderPhysical(button.dataset.scene);
+  }));
+})();
+</script>
+</body>
+</html>

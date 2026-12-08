@@ -1,0 +1,18 @@
+[Unit]
+Description=AIoT Water Dispenser PIR and USB Camera Recognition
+After=multi-user.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=user
+WorkingDirectory=/home/user/workspace/aiot-recognition
+ExecStart=/usr/bin/python3 -u /home/user/workspace/aiot-recognition/live_recognize.py --camera-backend opencv --camera-device /dev/v4l/by-id/usb-Generic_USB2.0_PC_CAMERA-video-index0 --usb-mirror --lcd --width 640 --height 480 --pir-gpio 27 --pir-hold-seconds 30 --recognized-hold-seconds 5
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

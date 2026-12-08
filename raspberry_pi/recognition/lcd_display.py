@@ -75,22 +75,37 @@ class LcdDisplay:
         frame_bgr: np.ndarray,
         faces: Sequence[FaceOverlay],
         status: str,
+        *,
+        preserve_aspect: bool = False,
     ) -> None:
         if frame_bgr.ndim != 3 or frame_bgr.shape[2] != 3 or frame_bgr.dtype != np.uint8:
             raise ValueError("LCD 影格必須是 uint8 BGR 三通道")
         height, width = frame_bgr.shape[:2]
         if width == 0 or height == 0:
             raise ValueError("LCD 影格尺寸不可為零")
-        view = cv2.resize(frame_bgr, (LCD_WIDTH, LCD_HEIGHT), interpolation=cv2.INTER_AREA)
-        scale_x = LCD_WIDTH / width
-        scale_y = LCD_HEIGHT / height
+        if preserve_aspect:
+            scale = min(LCD_WIDTH / width, LCD_HEIGHT / height)
+            scaled_width = max(1, round(width * scale))
+            scaled_height = max(1, round(height * scale))
+            offset_x = (LCD_WIDTH - scaled_width) // 2
+            offset_y = (LCD_HEIGHT - scaled_height) // 2
+            view = np.zeros((LCD_HEIGHT, LCD_WIDTH, 3), dtype=np.uint8)
+            view[offset_y:offset_y + scaled_height, offset_x:offset_x + scaled_width] = (
+                cv2.resize(frame_bgr, (scaled_width, scaled_height), interpolation=cv2.INTER_AREA)
+            )
+        else:
+            view = cv2.resize(frame_bgr, (LCD_WIDTH, LCD_HEIGHT), interpolation=cv2.INTER_AREA)
+            scaled_width, scaled_height = LCD_WIDTH, LCD_HEIGHT
+            offset_x = offset_y = 0
+        scale_x = scaled_width / width
+        scale_y = scaled_height / height
 
         for face in faces:
             x, y, box_width, box_height = face.box
-            x1 = max(0, min(LCD_WIDTH - 1, round(x * scale_x)))
-            y1 = max(0, min(LCD_HEIGHT - 1, round(y * scale_y)))
-            x2 = max(x1 + 1, min(LCD_WIDTH - 1, round((x + box_width) * scale_x)))
-            y2 = max(y1 + 1, min(LCD_HEIGHT - 1, round((y + box_height) * scale_y)))
+            x1 = max(0, min(LCD_WIDTH - 1, round(offset_x + x * scale_x)))
+            y1 = max(0, min(LCD_HEIGHT - 1, round(offset_y + y * scale_y)))
+            x2 = max(x1 + 1, min(LCD_WIDTH - 1, round(offset_x + (x + box_width) * scale_x)))
+            y2 = max(y1 + 1, min(LCD_HEIGHT - 1, round(offset_y + (y + box_height) * scale_y)))
             color = (0, 255, 0) if face.known else (0, 0, 255)
             cv2.rectangle(view, (x1, y1), (x2, y2), color, 2)
             label_y = max(35, y1 - 5)

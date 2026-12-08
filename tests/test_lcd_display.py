@@ -105,6 +105,26 @@ class LcdDisplayTests(unittest.TestCase):
             self.assertEqual(int(pixels[319, 239]), 0)  # physical top-left white
             self.assertNotEqual(int(pixels[319 - 53, 239 - 119]), 0)  # blue droplet tip
 
+    def test_usb_preview_letterboxes_full_frame_and_maps_face_box(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            display = LcdDisplay(fb_path=fb, sysfs_path=root)
+            frame = np.full((480, 640, 3), 255, dtype=np.uint8)
+
+            display.show(frame, [FaceOverlay((80, 100, 100, 120), "Ada", True)],
+                         "Ada", preserve_aspect=True)
+            display.close()
+
+            pixels = np.frombuffer(fb.read_bytes(), dtype="<u2").reshape(320, 240)
+            self.assertEqual(int(pixels[319 - 35, 239 - 120]), 0xFFFF)  # top letterbox
+            self.assertEqual(int(pixels[319 - 180, 239 - 120]), 0x0000)  # image center
+            self.assertEqual(int(pixels[319 - 108, 239 - 30]), 0xF81F)  # mapped green box
+
     def test_standby_asset_missing_or_wrong_size_reports_clear_error(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

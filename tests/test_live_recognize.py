@@ -932,14 +932,113 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertTrue(camera.released)
         self.assertIn("無法從攝影機讀取影格", error_output.getvalue())
 
-    def test_lcd_mode_requires_picamera2_and_conflicts_with_headless(self):
-        with self.assertRaises(SystemExit):
-            live_recognize.parse_args(["--lcd"])
+    def test_lcd_mode_accepts_usb_and_conflicts_with_headless(self):
+        args = live_recognize.parse_args(["--lcd", "--camera-backend", "opencv"])
+        self.assertTrue(args.lcd)
         with self.assertRaises(SystemExit):
             live_recognize.parse_args(["--lcd", "--camera-backend", "picamera2", "--headless"])
 
         args = live_recognize.parse_args(["--lcd", "--camera-backend", "picamera2"])
         self.assertTrue(args.lcd)
+
+    def test_usb_camera_device_path_is_exclusive_and_opencv_only(self):
+        path = "/dev/v4l/by-id/usb-Generic_USB2.0_PC_CAMERA-video-index0"
+        args = live_recognize.parse_args(["--lcd", "--camera-device", path])
+        self.assertEqual(args.camera_device, path)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            live_recognize.parse_args(["--camera", "0", "--camera-device", path])
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            live_recognize.parse_args(["--camera-backend", "picamera2", "--camera-device", path])
+
+    def test_open_camera_uses_v4l2_for_usb_device_path(self):
+        class FakeCapture:
+            def isOpened(self):
+                return True
+
+            def set(self, *_args):
+                return True
+
+        path = "/dev/v4l/by-id/usb-Generic_USB2.0_PC_CAMERA-video-index0"
+        with patch.object(live_recognize.cv2, "VideoCapture", return_value=FakeCapture()) as capture:
+            camera, camera_name = live_recognize.open_camera(path, 640, 480)
+        self.assertIsInstance(camera, FakeCapture)
+        self.assertEqual(camera_name, "Camera " + path)
+        capture.assert_called_once_with(path, live_recognize.cv2.CAP_V4L2)
+
+    def test_usb_orientation_changes_pixels_before_recognition(self):
+        frame = np.repeat(np.arange(6, dtype=np.uint8).reshape(2, 3, 1), 3, axis=2)
+        np.testing.assert_array_equal(
+            live_recognize.orient_frame(frame, "opencv")[:, :, 0], [[0, 1, 2], [3, 4, 5]]
+        )
+        np.testing.assert_array_equal(
+            live_recognize.orient_frame(frame, "opencv", usb_rotate=90)[:, :, 0],
+            [[3, 0], [4, 1], [5, 2]],
+        )
+        np.testing.assert_array_equal(
+            live_recognize.orient_frame(frame, "opencv", usb_mirror=True)[:, :, 0],
+            [[2, 1, 0], [5, 4, 3]],
+        )
+        np.testing.assert_array_equal(
+            live_recognize.orient_frame(frame, "picamera2")[:, :, 0],
+            [[0, 3], [1, 4], [2, 5]],
+        )
+
+    def test_usb_lcd_detector_and_overlay_share_upright_coordinates(self):
+        face = np.array([[0, 0, 2, 1] + [0] * 11], dtype=np.float32)
+        frame = np.zeros((2, 3, 3), dtype=np.uint8)
+        frame[0, 0] = (10, 20, 30)
+
+        class FakeDetector:
+            def setScoreThreshold(self, _threshold):
+                pass
+
+            def setInputSize(self, _size):
+                pass
+
+            def detect(self, observed):
+                self.frame = observed.copy()
+                return None, face
+
+        class FakeCamera:
+            def __init__(self):
+                self.reads = 0
+
+            def read(self):
+                self.reads += 1
+                if self.reads > 1:
+                    raise KeyboardInterrupt
+                return True, frame.copy()
+
+            def release(self):
+                pass
+
+        class FakeLcd:
+            def show(self, observed, overlays, _status, *, preserve_aspect=False):
+                self.frame = observed.copy()
+                self.overlays = list(overlays)
+                self.preserve_aspect = preserve_aspect
+
+            def show_blank(self, _status):
+                pass
+
+            def close(self):
+                pass
+
+        detector, lcd = FakeDetector(), FakeLcd()
+        with (
+            patch.object(live_recognize, "load_registered_people", return_value={}),
+            patch.object(live_recognize, "load_models", return_value=(detector, object())),
+            patch.object(live_recognize, "open_camera", return_value=(FakeCamera(), "USB")),
+            patch.object(live_recognize, "LcdDisplay", return_value=lcd),
+            patch.object(live_recognize, "extract_face_feature", return_value=np.zeros((1, 128), dtype=np.float32)),
+            patch.object(live_recognize, "score_person_feature", return_value={}),
+        ):
+            result = live_recognize.main(["--camera-backend", "opencv", "--lcd", "--usb-mirror"])
+        self.assertEqual(result, 0)
+        np.testing.assert_array_equal(detector.frame, lcd.frame)
+        self.assertEqual(detector.frame[0, 2].tolist(), [10, 20, 30])
+        self.assertEqual(lcd.overlays[0].box, (0.0, 0.0, 2.0, 1.0))
+        self.assertTrue(lcd.preserve_aspect)
 
     def test_lcd_mode_orients_before_detection_and_clears_stale_name(self):
         face = np.array([[20, 30, 80, 80] + [0] * 11], dtype=np.float32)

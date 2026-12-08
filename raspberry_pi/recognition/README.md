@@ -73,7 +73,7 @@ python3 live_recognize.py \
 
 ### Pi Cam 畫面與 SPI LCD 人臉辨識展示
 
-目前接好的 LCD 使用 `fb_st7789v` 240×320／16 bpp framebuffer；`--lcd` 會在同一程序取得 Pi Cam 影格、執行 YuNet＋SFace、顯示人臉框與姓名或 `Unknown`。無臉與多人時不保留上一人的姓名。這是**手動啟動的展示模式**，不會控制水泵，也不會儲存照片或影片。
+目前接好的 LCD 使用 `fb_st7789v` 240×320／16 bpp framebuffer；`--lcd` 會在同一程序取得 Pi Cam 或 USB Cam 影格、執行 YuNet＋SFace、顯示人臉框與姓名或 `Unknown`。無臉與多人時不保留上一人的姓名。這是辨識展示模式，不會控制水泵，也不會儲存照片或影片。
 
 若仍在執行先前的臨時相機預覽，先在 Pi 上停止它，再啟動辨識；相機不能讓兩個程序同時獨占：
 
@@ -95,6 +95,44 @@ kill "$(cat /tmp/pi_face_lcd.pid)"
 
 此台實體 LCD 會把 framebuffer 的方向旋轉 180°；程式先把相機影格轉成適合 YuNet 辨識的正向，再於寫入 LCD 前旋轉已標註的畫面。2026-12-01 已在 Pi 上確認鏡頭正放時，畫面、人臉框及文字方向正常。
 
+### USB Cam 與 LCD
+
+2026-12-07 Pi 上的 USB Cam 可透過 `/dev/v4l/by-id/usb-Generic_USB2.0_PC_CAMERA-video-index0` 讀取；這個路徑比 `/dev/video0` 更適合開機服務。前景測試指令：
+
+```bash
+cd ~/workspace/aiot-recognition
+python3 -u live_recognize.py \
+  --camera-backend opencv \
+  --camera-device /dev/v4l/by-id/usb-Generic_USB2.0_PC_CAMERA-video-index0 \
+  --usb-mirror --lcd --width 640 --height 480
+```
+
+USB Cam 預設使用原始方向；這台 Pi 的實際鏡頭需加 `--usb-mirror`，2026-12-08 已由使用者確認左右方向正確。若鏡頭實體旋轉，可加 `--usb-rotate 90`、`180` 或 `270`（順時針）。方向調整在辨識前進行，畫面、人臉框與姓名會同向。橫向 USB 影像在直向 LCD 上保留完整比例，因此上下會有黑邊；使用者選擇保留完整視野。程式沒有數位放大或裁切；畫面中的人臉大小由鏡頭視角及拍攝距離決定。Pi Cam 的既有方向校正與滿版顯示不受影響。按 Ctrl+C 結束前景測試。
+
+USB 畫面一度被觀察為偏藍、低彩度。實體 LCD 的紅／綠／藍／白色帶，以及中灰／暖膚色／淺米色均顯示正常；同一張原始 USB 照片在電腦上也偏暗，靜止畫面寫到 LCD 後同樣低彩度。直接交換紅藍通道使畫面更藍，提亮及增色試驗沒有明顯改善，兩者都未保留在程式中。2026-12-08 再次預覽時，使用者回報顏色比較正常；若場景仍偏暗，先調整現場照明、避免鏡頭朝向明亮背景。
+
+### 開機服務（確認 PIR 電氣條件後啟用）
+
+服務定義在 `systemd/aiot-recognition.service`。它以 `user` 身分執行同一支程式，開機顯示 PIR 待機圖，觸發時才開啟 USB Cam；辨識成功後五秒釋放相機。2026-12-08 服務檔已安裝到 Pi、`systemd-analyze verify` 通過，但保持 `disabled`／`inactive`。**PIR OUT 對 GND 的最高電壓尚未量測，且先前無人時曾持續讀到高電位；在這兩項確認前不要啟用長時間自啟。**
+
+```bash
+# 只有在 PIR OUT 已確認不超過 3.3V、無人時會回低電位後，才執行：
+sudo systemctl enable --now aiot-recognition.service
+systemctl status aiot-recognition.service --no-pager
+journalctl -u aiot-recognition.service -n 80 --no-pager
+```
+
+若要手動前景測試，先 `sudo systemctl stop aiot-recognition.service`，避免兩份程序同時佔用 LCD 或相機。服務管理與模擬出水結束：
+
+```bash
+sudo systemctl stop aiot-recognition.service
+sudo systemctl start aiot-recognition.service
+sudo systemctl disable --now aiot-recognition.service
+sudo systemctl kill -s USR1 aiot-recognition.service
+```
+
+`SIGUSR1` 只在 LCD 顯示 `Waiting for water stop` 後有效；它不會操作水泵。若 USB Cam 未插上或讀影格失敗，程式會顯示 `Camera error` 並留下 journal 訊息；請確認裝置別名仍存在，檢查其他程序是否占用相機，再重啟服務。長時間連續錯誤會被 systemd 啟動頻率限制暫停，排除原因後可執行 `sudo systemctl reset-failed aiot-recognition.service` 與 `sudo systemctl start aiot-recognition.service`。
+
 ### PIR 感測到移動後才啟動辨識
 
 照片中的三腳、兩顆橘色旋鈕的板子屬 PIR 人體移動感測器，與圓柱形 E18-D80NK 反射式感測器不同。此模式把 PIR 當作**喚醒提示**；它不辨識人，也不授權出水。以下接線是本次使用者回報的配置，必須以實物板上 `VCC`、`OUT`、`GND` 標示核對，不依板子的左右位置猜腳位。
@@ -105,7 +143,7 @@ kill "$(cat /tmp/pi_face_lcd.pid)"
 | OUT | Pin 13 | GPIO27／BCM27 輸入；接回 Pi 前須量測對 GND 的最高電壓 ≤3.3V |
 | GND | Pin 14 | GND；與 Pi 共地 |
 
-目前使用者尚未量測 OUT 電壓。2026-12-01 曾在 Pi 上短時間試跑，GPIO27 於後續兩分鐘取樣均為高電位，但**數位高低讀值不能確認實際電壓，電氣相容性仍待驗證**。量測時先關機並從 Pi GPIO 拔下 OUT，只保留 PIR 供電與共地；重新通電後量測上電初期、無動作與觸發時的 OUT 對 GND 電壓。若高於 3.3V，須先完成相容的電位轉換，不能直接接 Pi GPIO。
+目前使用者尚未量測 OUT 電壓，且手邊沒有三用電表。2026-12-01 曾在 Pi 上短時間試跑，GPIO27 於後續兩分鐘取樣均為高電位，但**數位高低讀值不能確認實際電壓，電氣相容性仍待驗證**。在確認前，應先關機並把 PIR OUT 與 Pi GPIO27 斷開；這項接線風險與服務是否啟動無關。量測時只保留 PIR 供電與共地，重新通電後量測上電初期、無動作與觸發時的 OUT 對 GND 電壓。若高於 3.3V，須先完成相容的電位轉換，不能直接接 Pi GPIO。
 
 驗證完成後，在 Pi 的辨識工作目錄手動啟動；`--pir-gpio` 使用 BCM 編號：
 
@@ -123,7 +161,7 @@ python3 live_recognize.py \
 
 未加 `--pir-gpio` 時仍是原本的持續辨識模式。PIR 待機及辨識完成後的等待可降低相機負載；若 PIR 長時間保持觸發且一直沒有有效辨識，相機仍會持續運作，須觀察 Pi 溫度。
 
-2026-12-01 Pi 試跑時，辨識完成與手動恢復的兩輪畫面皆已由使用者確認；但無人辨識時 GPIO27 仍持續讀到高電位，背景程序曾讓 Pi 升至 59.3°C，因此已停止背景程序。要長時間無人值守前，須先查明 PIR 持續高電位的原因，並量測 OUT 對 GND 電壓；目前程式只部署在 Pi，沒有設定開機自啟。
+2026-12-01 Pi 試跑時，辨識完成與手動恢復的兩輪畫面皆已由使用者確認；但無人辨識時 GPIO27 仍持續讀到高電位，背景程序曾讓 Pi 升至 59.3°C，因此已停止背景程序。2026-12-07 取樣時 GPIO27 仍為高電位。要長時間無人值守前，須先查明 PIR 持續高電位的原因，並量測 OUT 對 GND 電壓；USB 版程式和服務檔已部署在 Pi，但尚未啟用開機自啟。
 
 ## 與飲水控制專案的界線
 

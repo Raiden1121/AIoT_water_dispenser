@@ -120,6 +120,27 @@ class Picamera2Source:
             camera.close()
 
 
+def orient_frame(
+    frame_bgr: np.ndarray,
+    camera_backend: str,
+    usb_rotate: int = 0,
+    usb_mirror: bool = False,
+) -> np.ndarray:
+    """Orient the source frame before both detection and LCD annotation."""
+    if camera_backend == "picamera2":
+        return orient_pi_frame(frame_bgr)
+    if usb_rotate:
+        rotation = {
+            90: cv2.ROTATE_90_CLOCKWISE,
+            180: cv2.ROTATE_180,
+            270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+        }[usb_rotate]
+        frame_bgr = cv2.rotate(frame_bgr, rotation)
+    if usb_mirror:
+        frame_bgr = cv2.flip(frame_bgr, 1)
+    return np.ascontiguousarray(frame_bgr)
+
+
 def load_registered_features(database_path: Path = DB_PATH) -> dict[str, list[np.ndarray]]:
     """Compatibility view for callers that still group features by display name."""
     people = load_registered_people(database_path)
@@ -244,7 +265,16 @@ class FaceTracker:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="使用攝影機即時辨識已註冊人臉")
-    parser.add_argument("--camera", type=int, default=0, help="攝影機 index，預設 0")
+    camera_choice = parser.add_mutually_exclusive_group()
+    camera_choice.add_argument("--camera", type=int, default=0, help="攝影機 index，預設 0")
+    camera_choice.add_argument(
+        "--camera-device", help="OpenCV USB 攝影機裝置路徑，例如 /dev/v4l/by-id/..."
+    )
+    parser.add_argument(
+        "--usb-rotate", type=int, choices=(0, 90, 180, 270), default=0,
+        help="USB 攝影機畫面順時針旋轉角度，預設 0",
+    )
+    parser.add_argument("--usb-mirror", action="store_true", help="水平鏡像 USB 攝影機畫面")
     parser.add_argument(
         "--camera-backend",
         choices=("opencv", "picamera2"),
@@ -307,6 +337,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--width 和 --height 必須大於 0")
     if args.camera < 0:
         parser.error("--camera 必須是非負 index")
+    if args.camera_device is not None and args.camera_backend != "opencv":
+        parser.error("--camera-device 僅支援 --camera-backend opencv")
+    if args.camera_backend != "opencv" and (args.usb_rotate or args.usb_mirror):
+        parser.error("USB 畫面方向選項僅支援 --camera-backend opencv")
     if args.recognition_interval < 1:
         parser.error("--recognition-interval 必須大於 0")
     if args.pir_gpio is not None and not 0 <= args.pir_gpio <= 27:
@@ -315,29 +349,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("PIR 保持時間必須大於 0")
     if not math.isfinite(args.recognized_hold_seconds) or args.recognized_hold_seconds <= 0:
         parser.error("辨識保持時間必須大於 0")
-    if args.lcd and args.camera_backend != "picamera2":
-        parser.error("--lcd 目前僅支援 --camera-backend picamera2")
     if args.lcd and args.headless:
         parser.error("--lcd 與 --headless 只能擇一")
     return args
 
 
 def open_camera(
-    camera_index: int,
+    camera_index: int | str,
     width: int,
     height: int,
     camera_backend: str = "opencv",
 ) -> tuple[CameraSource, str]:
     if camera_backend == "picamera2":
+        if not isinstance(camera_index, int):
+            raise ValueError("Picamera2 攝影機必須使用 index")
         camera = Picamera2Source(camera_index, width, height)
         return camera, f"Picamera2 {camera.camera_name}"
 
     is_macos = sys.platform == "darwin"
-    backend = cv2.CAP_AVFOUNDATION if is_macos else cv2.CAP_ANY
+    backend = cv2.CAP_V4L2 if isinstance(camera_index, str) else (
+        cv2.CAP_AVFOUNDATION if is_macos else cv2.CAP_ANY
+    )
     camera = cv2.VideoCapture(camera_index, backend)
     if not camera.isOpened():
         camera.release()
-        message = f"無法開啟攝影機 index={camera_index}。請確認攝影機已連接且沒有被其他程式占用。"
+        message = f"無法開啟攝影機 {camera_index}。請確認攝影機已連接且沒有被其他程式占用。"
         if is_macos:
             message += " macOS 請在「系統設定 → 隱私權與安全性 → 相機」允許 Terminal 或 IDE 使用攝影機。"
         raise RuntimeError(message)
@@ -503,7 +539,7 @@ def main(
     if pir is None:
         try:
             camera, camera_name = open_camera(
-                args.camera, args.width, args.height, args.camera_backend
+                args.camera_device or args.camera, args.width, args.height, args.camera_backend
             )
         except (RuntimeError, cv2.error) as exc:
             if lcd is not None:
@@ -598,7 +634,7 @@ def main(
                 if camera is None:
                     try:
                         camera, camera_name = open_camera(
-                            args.camera, args.width, args.height, args.camera_backend
+                            args.camera_device or args.camera, args.width, args.height, args.camera_backend
                         )
                     except (RuntimeError, cv2.error) as exc:
                         print(f"[ERROR] {exc}", file=sys.stderr)
@@ -644,8 +680,10 @@ def main(
                 continue
             failed_reads = 0
             captured_monotonic = time.monotonic()
-            if lcd is not None:
-                frame = orient_pi_frame(frame)
+            if lcd is not None or args.usb_rotate or args.usb_mirror:
+                frame = orient_frame(
+                    frame, args.camera_backend, args.usb_rotate, args.usb_mirror
+                )
 
             image_height, image_width = frame.shape[:2]
             detector.setInputSize((image_width, image_height))
@@ -728,7 +766,10 @@ def main(
                     track = tracks[0]
                     status = track.smoother.name
                     overlays = [FaceOverlay(boxes[0], status, status != UNKNOWN)]
-                lcd.show(frame, overlays, status)
+                if args.camera_backend == "opencv":
+                    lcd.show(frame, overlays, status, preserve_aspect=True)
+                else:
+                    lcd.show(frame, overlays, status)
             elif args.headless:
                 if not tracks:
                     status = "No face"
