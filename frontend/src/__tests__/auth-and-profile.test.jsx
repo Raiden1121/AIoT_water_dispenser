@@ -57,7 +57,7 @@ function mockBackendRoutes(handlers = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url
     const method = (init.method ?? 'GET').toUpperCase()
-    const body = init.body ? JSON.parse(init.body) : undefined
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body
 
     if (url.endsWith('/api/auth/me') && method === 'GET') {
       if (handlers.me) {
@@ -79,17 +79,14 @@ function mockBackendRoutes(handlers = {}) {
       return jsonResponse({ ok: true })
     }
 
-    if (url.endsWith('/api/auth/face-status') && method === 'GET') {
-      if (handlers.faceStatus) {
-        return handlers.faceStatus()
-      }
-      return jsonResponse({ ready: false })
+    if (url.endsWith('/api/auth/face-scan/start') && method === 'POST') {
+      return handlers.faceScanStart?.() ?? jsonResponse({ expires_in_seconds: 30 })
     }
-
-    if (url.endsWith('/api/auth/face-login') && method === 'POST') {
-      if (handlers.faceLogin) {
-        return handlers.faceLogin(body)
-      }
+    if (url.endsWith('/api/auth/face-scan/frame') && method === 'POST') {
+      return handlers.faceScanFrame?.(body) ?? jsonResponse({ status: 'scanning' })
+    }
+    if (url.endsWith('/api/auth/face-scan/cancel') && method === 'POST') {
+      return handlers.faceScanCancel?.() ?? jsonResponse({ ok: true })
     }
 
     if (url.endsWith('/api/me/profile') && method === 'PATCH') {
@@ -190,63 +187,133 @@ describe('Batch 3A Auth, Face Login, Protected Routes, and Profile Modal', () =>
     expect(screen.getByText('蔡瑞陽')).toBeInTheDocument()
   })
 
-  it('polls /api/auth/face-status, handles 409 error, and supports one-click face login', async () => {
+  it('opens the front camera, sends a JPEG, and logs in the matching account', async () => {
     const user = userEvent.setup()
-    const cychen = createMemberUser({
-      id: 2,
-      username: 'cychen',
-      display_name: '陳俊岳',
-      face_person_id: 2,
-      height_cm: 176,
-      weight_kg: 72,
-      effective_daily_goal_ml: 2376,
+    const stop = vi.fn()
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop }] }))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true, value: { getUserMedia },
     })
-
-    let faceLoginAttempts = 0
-    const faceLoginSpy = vi.fn((body) => {
-      faceLoginAttempts += 1
-      if (faceLoginAttempts === 1) {
-        return jsonResponse(
-          { error: 'FACE_HANDOFF_UNAVAILABLE', message: '臉部辨識登入憑證已過期或已使用，請重新辨識' },
-          409,
-        )
-      }
-      return jsonResponse({ user: cychen, handoff_id: body.handoff_id })
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(480)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob(['jpeg'], { type: 'image/jpeg' }))
     })
-
-    mockBackendRoutes({
-      faceStatus: () =>
-        jsonResponse({
-          ready: true,
-          handoff_id: 7,
-          display_name: '陳俊岳',
-          remaining_seconds: 52,
-        }),
-      faceLogin: faceLoginSpy,
+    const chris = createMemberUser({
+      id: 2, username: 'cychen', display_name: '陳俊岳', face_person_id: 7,
+      height_cm: 176, weight_kg: 72, effective_daily_goal_ml: 2376,
     })
-
-    const { unmount } = renderRoutes('/login')
-
-    expect(await screen.findByText('偵測到：陳俊岳')).toBeInTheDocument()
-    expect(screen.getByText('52 秒')).toBeInTheDocument()
-
-    // First click simulates expired handoff -> shows alert cleanly
-    await user.click(screen.getByRole('button', { name: '以 陳俊岳 身分一鍵登入' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      '臉部辨識登入憑證已過期或已使用，請重新辨識',
-    )
-    unmount()
-
-    // Fresh login attempt succeeds and lands on Dashboard
+    const frameSpy = vi.fn(() => jsonResponse({ status: 'authenticated', user: chris }))
+    mockBackendRoutes({ faceScanFrame: frameSpy })
     renderRoutes('/login')
-    const oneClickBtn = await screen.findByRole('button', { name: '以 陳俊岳 身分一鍵登入' })
-    await user.click(oneClickBtn)
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'user' }, audio: false })
+    expect(await screen.findByRole('heading', { level: 1, name: '歡迎回來，陳俊岳' })).toBeInTheDocument()
+    expect(frameSpy).toHaveBeenCalled()
+    expect(stop).toHaveBeenCalled()
+  })
 
-    expect(faceLoginSpy).toHaveBeenLastCalledWith({ handoff_id: 7 })
-    expect(
-      await screen.findByRole('heading', { level: 1, name: '歡迎回來，陳俊岳' }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('2,376 mL')).toBeInTheDocument()
+  it('waits for camera video dimensions before capturing a frame', async () => {
+    const user = userEvent.setup()
+    let ready = false
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) },
+    })
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockImplementation(() => ready ? 640 : 0)
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockImplementation(() => ready ? 480 : 0)
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      callback(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    })
+    const frameSpy = vi.fn(() => jsonResponse({ status: 'authenticated', user: createMemberUser() }))
+    mockBackendRoutes({ faceScanFrame: frameSpy })
+    renderRoutes('/login')
+
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    await screen.findByText(/正在辨識/)
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    expect(drawImage).not.toHaveBeenCalled()
+    expect(frameSpy).not.toHaveBeenCalled()
+    ready = true
+    expect(await screen.findByRole('heading', { level: 1, name: '歡迎回來，蔡瑞陽' })).toBeInTheDocument()
+    expect(drawImage).toHaveBeenCalledOnce()
+  })
+
+  it('stops a stale camera stream when cancel is followed by a new scan', async () => {
+    const user = userEvent.setup()
+    let resolveFirstCamera
+    const firstStop = vi.fn()
+    const secondStop = vi.fn()
+    const getUserMedia = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirstCamera = resolve }))
+      .mockResolvedValueOnce({ getTracks: () => [{ stop: secondStop }] })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true, value: { getUserMedia },
+    })
+    mockBackendRoutes()
+    renderRoutes('/login')
+
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    await user.click(screen.getByRole('button', { name: '取消開啟鏡頭' }))
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    await screen.findByRole('button', { name: '停止辨識' })
+    resolveFirstCamera({ getTracks: () => [{ stop: firstStop }] })
+    await waitFor(() => expect(firstStop).toHaveBeenCalledOnce())
+    expect(secondStop).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: '停止辨識' }))
+    expect(secondStop).toHaveBeenCalledOnce()
+  })
+
+  it('waits for an old scan start and its cancellation before starting again', async () => {
+    const user = userEvent.setup()
+    let resolveFirstStart
+    let resolveCancel
+    const firstStart = new Promise((resolve) => { resolveFirstStart = resolve })
+    const cancel = new Promise((resolve) => { resolveCancel = resolve })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) },
+    })
+    const startSpy = vi.fn()
+      .mockImplementationOnce(() => firstStart)
+      .mockImplementationOnce(() => jsonResponse({ expires_in_seconds: 30 }))
+    const cancelSpy = vi.fn(() => cancel)
+    mockBackendRoutes({ faceScanStart: startSpy, faceScanCancel: cancelSpy })
+    renderRoutes('/login')
+
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    await waitFor(() => expect(startSpy).toHaveBeenCalledOnce())
+    await user.click(screen.getByRole('button', { name: '取消開啟鏡頭' }))
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    expect(startSpy).toHaveBeenCalledOnce()
+    resolveFirstStart(jsonResponse({ expires_in_seconds: 30 }))
+    await waitFor(() => expect(cancelSpy).toHaveBeenCalledOnce())
+    expect(startSpy).toHaveBeenCalledOnce()
+    resolveCancel(jsonResponse({ ok: true }))
+    await waitFor(() => expect(startSpy).toHaveBeenCalledTimes(2))
+  })
+
+  it('stops the camera when the user cancels and explains missing HTTPS', async () => {
+    const user = userEvent.setup()
+    const stop = vi.fn()
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop }] }))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true, value: { getUserMedia },
+    })
+    mockBackendRoutes()
+    const { unmount } = renderRoutes('/login')
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    await user.click(await screen.findByRole('button', { name: '停止辨識' }))
+    expect(stop).toHaveBeenCalledTimes(1)
+    unmount()
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false })
+    renderRoutes('/login')
+    await user.click(screen.getByRole('button', { name: '開啟鏡頭辨識登入' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTPS')
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
   })
 
   it('validates and updates personal body metrics and custom/auto daily goal in ProfileModal', async () => {

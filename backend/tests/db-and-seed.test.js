@@ -37,6 +37,8 @@ describe('SQLite schema, constraints, and team member + demo seeding', () => {
       const rytsai = db.get('SELECT * FROM users WHERE username = ?', 'rytsai')
       expect(rytsai.display_name).toBe('蔡瑞陽')
       expect(rytsai.face_person_id).toBe(1)
+      expect(db.get('SELECT face_person_id FROM users WHERE username = ?', 'cychen').face_person_id).toBe(7)
+      expect(db.get('SELECT face_person_id FROM users WHERE username = ?', 'jmtsai').face_person_id).toBe(3)
       expect(bcrypt.compareSync(DEFAULT_DEV_PASSWORD, rytsai.password_hash)).toBe(true)
 
       const demo = db.get('SELECT * FROM users WHERE username = ?', 'demo')
@@ -52,6 +54,27 @@ describe('SQLite schema, constraints, and team member + demo seeding', () => {
       const afterReseed = db.get('SELECT * FROM users WHERE id = ?', rytsai.id)
       expect(afterReseed.weight_kg).toBe(70)
       expect(afterReseed.daily_goal_ml).toBe(2400)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('repairs an existing Chris binding without changing the account or water record owner', () => {
+    const db = createTempDb()
+    try {
+      seedDefaultUsers(db, { bcryptRounds: 4 })
+      const chris = db.get('SELECT id, password_hash FROM users WHERE username = ?', 'cychen')
+      db.run('UPDATE users SET face_person_id = 2 WHERE id = ?', chris.id)
+      const now = new Date().toISOString()
+      db.run(
+        `INSERT INTO water_records (session_id, user_id, volume_ml, pulses, started_at, ended_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'existing-chris-water', chris.id, 250, 0, now, now, now,
+      )
+      seedDefaultUsers(db, { bcryptRounds: 4 })
+      const updated = db.get('SELECT id, password_hash, face_person_id FROM users WHERE username = ?', 'cychen')
+      expect(updated).toEqual({ ...chris, face_person_id: 7 })
+      expect(db.get('SELECT user_id FROM water_records WHERE session_id = ?', 'existing-chris-water').user_id).toBe(chris.id)
     } finally {
       db.close()
     }

@@ -27,6 +27,11 @@ export function openDatabase(dbPath) {
     rawDb.exec('PRAGMA journal_mode = WAL;')
   }
   rawDb.exec(SCHEMA_SQL)
+  const columns = rawDb.prepare('PRAGMA table_info(water_records)').all()
+  if (!columns.some((column) => column.name === 'measurement_status')) {
+    rawDb.exec(`ALTER TABLE water_records ADD COLUMN measurement_status TEXT NOT NULL
+      DEFAULT 'unverified' CHECK (measurement_status IN ('estimated', 'confirmed', 'unverified'))`)
+  }
 
   return {
     raw: rawDb,

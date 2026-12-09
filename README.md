@@ -108,16 +108,16 @@ npm run seed
 | --- | --- | --- | --- |
 | `demo` | 展示範例帳號 | `NULL` | **內建滾動 7 天示範數據**（不會被硬體事件寫入） |
 | `rytsai` | 蔡瑞陽 | `1` | 僅接收真實飲水機／Mock 推播事件 |
-| `cychen` | 陳俊岳 | `2` | 僅接收真實飲水機／Mock 推播事件 |
+| `cychen` | 陳俊岳 | `7` | 僅接收真實飲水機／Mock 推播事件 |
 | `jmtsai` | 蔡仁懋 | `3` | 僅接收真實飲水機／Mock 推播事件 |
 
 #### Step 5：啟動網站與後端服務（二選一）
-- **模式 A：單一服務展示／樹莓派 5 正式模式（推薦，只需開一個終端機）**
+- **模式 A：本機單一服務開發模式（只需開一個終端機）**
   ```bash
   cd backend
   npm run deploy:single
   ```
-  自動打包 `frontend/dist` 並啟動 `http://localhost:3001`（同時印出同一 Wi-Fi 手機／筆電可開啟的 `http://<區網IP>:3001`）。
+  自動打包 `frontend/dist` 並啟動 `http://localhost:3001`。Pi 同 Wi-Fi 鏡頭登入須依 [`deploy/pi/README.md`](deploy/pi/README.md) 使用可信任的 HTTPS；單純 HTTP 區網網址不能開啟瀏覽器即時鏡頭。
 - **模式 B：前後端分離開發熱更新模式（開兩個終端機）**
   ```bash
   # 終端機 1（後端 Port 3001）
@@ -130,7 +130,7 @@ npm run seed
 
 ---
 
-### 2. 快速體驗流程（含 Mock 出水與手機臉部交接）
+### 2. 快速體驗流程（含 Mock 出水與手機鏡頭登入）
 
 1. **登入體驗展示數據**：前往 `/login`，點擊 **`展示範例帳號 · demo（內建 7 天示範數據）`** 一鍵填入帳號密碼登入，即可於 `/dashboard` 看到完整 7 天趨勢與 4 時段圖表。
 2. **實測即時倒水＋10 秒自動刷新**：先以真人組員帳號（如 `rytsai` / `waterdrop123`）登入 `/dashboard`，確認右上 **「自動更新：開」**，接著在終端機執行：
@@ -139,7 +139,8 @@ npm run seed
    npm run mock:dispense   # 推送 250 mL 給 face_person_id=1（蔡瑞陽）
    ```
    10 秒內網頁圖表、今日達成率與取水明細便會自動跳新資料，無需手動重整。
-3. **手機跨裝置臉部辨識交接登入**：手機連上同一 Wi-Fi 並開啟 `http://<區網IP>:3001/login`，在電腦執行 `cd backend && npm run mock:face`（或 `node scripts/mock-hardware-push.js --face-handoff 2`），2 秒內手機最上方就會出現紫底「一鍵登入」卡片。
+   真機流量模式會在最後脈波後等待 20 秒，再排入後端紀錄；網站接著依自動更新週期顯示。
+3. **手機／電腦鏡頭辨識登入**：先依 [`deploy/pi/README.md`](deploy/pi/README.md) 設定 Pi 本機 HTTPS 並在裝置信任 CA 公開根憑證。以 `https://<樹莓派IP>/login` 開啟前鏡頭；YuNet／SFace 連續兩張影格辨識到同一位組員後，該瀏覽器自動登入。
 
 ---
 
@@ -152,7 +153,7 @@ npm run seed
 | **Batch 1A** | 建立 `frontend/` Design System `@theme`、本地離線 `@fontsource/*` 字型、Oxlint + Outtrue 設定與五大 UI 基礎元件（`Button`, `Card`, `Badge`, `Input`, `Dialog`）。 | 全站維持 1px 純黑框、無陰影無漸層、高圓角膠囊貼紙視覺，且離線無 CDN 也能正常渲染。 |
 | **Batch 1B** | 實作黑底跑馬燈 `Marquee`、響應式 `Navbar`、`Footer`、同步樹莓派 LCD 的水滴 Logo、三段式「小水滴 × SDGs」公開首頁與 `/status` 狀態頁。 | 打開 `/` 體驗滾動波浪動畫、瀏覽 4 步驟運作流程與 SDG 3/6/12 介紹；打開 `/status` 檢視後端與 Azure 設定健康狀態。 |
 | **Batch 2A** | 建立 `backend/` ESM 骨架、Node.js 內建 `node:sqlite` 資料層、`schema.sql`（`users`, `water_records`, `face_handoffs`）與冪等 `seed.js`。 | 執行 `cd backend && npm run seed` 即可一鍵初始化本機資料庫與 4 組帳號，Windows 與 Pi 5 皆零編譯依賴。 |
-| **Batch 2B** | 實作 HMAC-SHA256 `HttpOnly` Cookie 認證、本人權限隔離、`PATCH /api/me/profile`，以及 60 秒一次性 `face-handoff` / `face-status` / `face-login` 介面。 | 確保三位組員彼此數據完全隔離，並預留給夥伴人臉辨識完成後自動交接登入。 |
+| **Batch 2B** | 實作 HMAC-SHA256 `HttpOnly` Cookie 認證、本人權限隔離、`PATCH /api/me/profile`，以及手機鏡頭專屬的 `face-scan` 登入介面。 | 確保三位組員彼此數據完全隔離，每支瀏覽器只接收自己的辨識登入結果。 |
 | **Batch 2C** | 實作 `POST /api/water-records`（`X-Device-Token` 保護、`session_id` 冪等防重、409 衝突保護）、`Asia/Taipei` 統計服務、`GET /api/me/water-records` 分頁與 Mock 腳本。 | 硬體組重試發送同筆 `session_id` 不會重複加總；開發測試可使用 `mock:dispense`、`mock:face` 與 `mock:clean-members`。 |
 | **Batch 3A** | 實作前端 API Client、保護路由、`LoginPage`（帳密登入 + `demo` 快填 + 2 秒輪詢 Face ID 一鍵登入）與 `ProfileModal`（即時預覽 `體重 × 33 mL`）。 | 登入後點儀表板「編輯身體數值」即可即時試算並儲存個人身高、體重或自訂每日目標。 |
 | **Batch 3B** | 安裝 `recharts`，完成 4 大視覺化模組（今日達成率環圖、近 7 天趨勢柱狀圖含目標虛線、早午晚夜 4 時段佔比圖、取水明細列表與分頁），並導入 `demo` 與真人雙軌隔離。 | 登入 `demo` 查看完整圖表；登入真人帳號則從乾淨的 0 筆起跳等待真實飲水機寫入。 |

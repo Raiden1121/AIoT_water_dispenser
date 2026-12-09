@@ -27,6 +27,9 @@ pnpm-debug.log*
 config/control.json
 /config/device.toml
 /raspberry_pi/recognition/flow.toml
+/raspberry_pi/recognition/water-report.toml
+/raspberry_pi/recognition/water-report.token
+/deploy/pi/caddy-root-ca.crt
 
 # Local runtime data and private biometric records (never commit real user data)
 data/

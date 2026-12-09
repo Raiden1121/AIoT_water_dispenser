@@ -3,7 +3,34 @@ import sys
 from types import ModuleType
 from unittest.mock import patch
 
-from raspberry_pi.recognition.pir_wake import PirInput, PirWakeTimer
+from raspberry_pi.recognition.pir_wake import (
+    NoFaceTimeout,
+    PirInput,
+    PirWakeTimer,
+)
+
+
+class NoFaceTimeoutTests(unittest.TestCase):
+    def test_times_out_after_seconds_without_face_from_first_frame(self):
+        timeout = NoFaceTimeout(5)
+
+        self.assertFalse(timeout.observe(0, 10.0))
+        self.assertFalse(timeout.observe(0, 14.9))
+        self.assertTrue(timeout.observe(0, 15.0))
+
+    def test_any_detected_face_restarts_the_clock(self):
+        timeout = NoFaceTimeout(5)
+
+        self.assertFalse(timeout.observe(0, 0.0))
+        self.assertFalse(timeout.observe(1, 4.0))
+        self.assertFalse(timeout.observe(2, 6.0))
+        self.assertFalse(timeout.observe(0, 10.9))
+        self.assertTrue(timeout.observe(0, 11.0))
+
+    def test_rejects_non_positive_or_non_finite_timeout(self):
+        for value in (0, -1, float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                NoFaceTimeout(value)
 
 
 class PirWakeTimerTests(unittest.TestCase):
@@ -17,6 +44,26 @@ class PirWakeTimerTests(unittest.TestCase):
         self.assertFalse(timer.update(False, 5.9))
         self.assertFalse(timer.update(False, 6.0))
         self.assertTrue(timer.update(True, 6.1))
+
+    def test_one_second_arm_accepts_measured_retrigger_gap(self):
+        # Measured on the mounted PIR: ~123 s high, then only ~2.6 s low
+        # before it re-triggers. A 1 s arm must catch that gap, and the
+        # residual high must not wake the camera.
+        timer = PirWakeTimer(hold_seconds=30, arm_low_seconds=1)
+
+        self.assertFalse(timer.update(True, 0.0))
+        self.assertFalse(timer.update(True, 60.0))
+        self.assertFalse(timer.update(False, 123.0))
+        self.assertFalse(timer.update(False, 124.0))
+        self.assertTrue(timer.update(True, 125.6))
+
+    def test_three_second_arm_misses_measured_retrigger_gap(self):
+        timer = PirWakeTimer(hold_seconds=30, arm_low_seconds=3)
+
+        self.assertFalse(timer.update(True, 0.0))
+        self.assertFalse(timer.update(False, 123.0))
+        self.assertFalse(timer.update(False, 125.5))
+        self.assertFalse(timer.update(True, 125.6))
 
     def test_waits_for_motion_then_stays_active_until_thirty_seconds_after_low(self):
         timer = PirWakeTimer(hold_seconds=30)

@@ -340,6 +340,11 @@ export function DashboardPage({ pollIntervalMs = 10000 } = {}) {
           </Card>
         ) : overview ? (
           <div className="space-y-6">
+            {overview.summary_7d?.estimated_count > 0 && (
+              <p className="rounded-card border border-carbon bg-sunburst px-4 py-3 text-sm font-bold">
+                近 7 天飲水統計包含 {overview.summary_7d.estimated_count} 筆估計水量。
+              </p>
+            )}
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="flex lg:col-span-5">
                 <DailyProgressCard

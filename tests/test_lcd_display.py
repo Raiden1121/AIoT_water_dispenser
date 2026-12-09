@@ -25,12 +25,15 @@ class LcdDisplayTests(unittest.TestCase):
             display = LcdDisplay(fb_path=fb, sysfs_path=root)
             display.show_flow_pulses(0)
             zero = fb.read_bytes()
-            display.show_flow_pulses(25)
+            display.show_flow_pulses(25, person_name="Chris")
             twenty_five = fb.read_bytes()
+            display.show_flow_pulses(25, person_name="Maoz")
+            maoz = fb.read_bytes()
             display.close()
         self.assertEqual(len(zero), 240 * 320 * 2)
         self.assertEqual(len(twenty_five), len(zero))
         self.assertNotEqual(zero, twenty_five)
+        self.assertNotEqual(twenty_five, maoz)
         for bad in (-1, True, 1.5):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 display.show_flow_pulses(bad)
@@ -52,17 +55,51 @@ class LcdDisplayTests(unittest.TestCase):
             zero = fb.read_bytes()
             display.show_flow_volume(50)
             fifty = fb.read_bytes()
+            display.show_flow_volume(50, estimated=True)
+            estimated_fifty = fb.read_bytes()
             display.show_flow_error()
             error = fb.read_bytes()
             display.close()
         self.assertEqual(len(zero), 240 * 320 * 2)
         self.assertEqual(len(fifty), len(zero))
         self.assertEqual(len(error), len(zero))
+        self.assertEqual(len(estimated_fifty), len(zero))
         self.assertNotEqual(zero, fifty)
+        self.assertEqual(estimated_fifty, fifty)
         self.assertNotEqual(error, fifty)
         for bad in (-1, float("nan"), float("inf")):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 display.show_flow_volume(bad)
+
+    def test_flow_frame_shows_current_name_without_changing_volume_region(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            display = LcdDisplay(fb_path=fb, sysfs_path=root)
+
+            frames = []
+            for name in ("Raiden", "Maoz", None, "W" * 90):
+                display.show_flow_volume(83, estimated=True, person_name=name)
+                frames.append(np.rot90(np.frombuffer(fb.read_bytes(), dtype="<u2").reshape(320, 240), 2))
+            display.close()
+
+        raiden, maoz, unknown, long_name = frames
+        self.assertFalse(np.array_equal(raiden[128:166, 16:224], maoz[128:166, 16:224]))
+        self.assertFalse(np.array_equal(raiden[128:166, 16:224], unknown[128:166, 16:224]))
+        np.testing.assert_array_equal(raiden[220:278], maoz[220:278])
+        np.testing.assert_array_equal(long_name[128:166, :12], unknown[128:166, :12])
+        np.testing.assert_array_equal(long_name[128:166, 228:], unknown[128:166, 228:])
+        self.assertFalse(np.array_equal(long_name[128:166, 16:224], unknown[128:166, 16:224]))
+
+    def test_estimated_flow_background_title_is_plain_volume(self):
+        asset = Path(__file__).resolve().parents[1] / "raspberry_pi/recognition/assets/flow_estimated_240x320.svg"
+        text = asset.read_text()
+        self.assertIn(">裝水量</text>", text)
+        self.assertNotIn("估計裝水量", text)
 
     def test_standby_asset_has_white_background_logo_and_readable_text_regions(self):
         asset = Path(__file__).resolve().parents[1] / "raspberry_pi/recognition/assets/standby_240x320.png"

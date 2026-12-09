@@ -1,0 +1,17 @@
+[Unit]
+Description=WaterDrop web frontend and API
+After=network-online.target aiot-face-login.service
+Wants=network-online.target aiot-face-login.service
+
+[Service]
+Type=simple
+User=user
+WorkingDirectory=/home/user/workspace/aiot-web/backend
+EnvironmentFile=/home/user/workspace/aiot-web/backend/.env
+ExecStart=/usr/bin/env NODE_ENV=production HOST=127.0.0.1 SERVE_FRONTEND=true SECURE_COOKIES=true FACE_WORKER_URL=http://127.0.0.1:8765 /home/user/opt/node-v24.22.3-linux-arm64/bin/node /home/user/workspace/aiot-web/backend/src/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

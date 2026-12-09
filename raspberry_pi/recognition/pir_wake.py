@@ -58,3 +58,22 @@ class PirWakeTimer:
                 self._active = False
                 self._low_since = None
         return self._active
+
+
+class NoFaceTimeout:
+    """Report when a PIR-woken camera has gone too long without any detected face.
+
+    The first observed frame starts the clock; every frame with a face restarts it.
+    """
+
+    def __init__(self, timeout_seconds: float) -> None:
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("無人臉回待機時間必須是正數")
+        self.timeout_seconds = timeout_seconds
+        self._last_face_at: float | None = None
+
+    def observe(self, face_count: int, now: float) -> bool:
+        if face_count > 0 or self._last_face_at is None:
+            self._last_face_at = now
+            return False
+        return now - self._last_face_at >= self.timeout_seconds

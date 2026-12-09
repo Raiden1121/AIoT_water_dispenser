@@ -11,7 +11,7 @@ except ImportError:
 
 class FlowIdleTimer:
     def __init__(
-        self, start_pulses: int, started_at: float, timeout_seconds: float = 60.0
+        self, start_pulses: int, started_at: float, timeout_seconds: float = 20.0
     ) -> None:
         if isinstance(start_pulses, bool) or not isinstance(start_pulses, int) or start_pulses < 0:
             raise FlowMeasurementError("流量脈波基準必須是非負整數")

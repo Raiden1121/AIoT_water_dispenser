@@ -72,7 +72,7 @@ const MEMBER_PROFILES = [
     ],
   },
   {
-    facePersonId: 2, // 陳俊岳 (goal ~2376 mL, tends to drink late afternoon/night, slightly under goal)
+    facePersonId: 7, // 陳俊岳 (goal ~2376 mL, tends to drink late afternoon/night, slightly under goal)
     name: '陳俊岳',
     days: [
       [
@@ -281,16 +281,6 @@ async function runSingleDispense(facePersonId, volumeMl) {
   )
 }
 
-async function runFaceHandoff(facePersonId) {
-  const res = await postJson('/api/auth/face-handoff', {
-    face_person_id: facePersonId,
-    confidence: 0.93,
-  })
-  console.log(
-    `[mock] Face handoff ready -> ${res.display_name} (handoff_id=${res.handoff_id}, valid for ${res.ttl_seconds}s)`,
-  )
-}
-
 function getArgValue(args, flag, fallback) {
   const idx = args.indexOf(flag)
   if (idx === -1 || idx + 1 >= args.length) {
@@ -304,12 +294,6 @@ async function main() {
 
   if (args.includes('--seed-7days')) {
     await runSeed7Days()
-    return
-  }
-
-  if (args.includes('--face-handoff')) {
-    const faceId = Number.parseInt(getArgValue(args, '--face-handoff', '1'), 10)
-    await runFaceHandoff(faceId)
     return
   }
 

@@ -37,6 +37,24 @@ def encode_st7789v_rgb565(frame_bgr: np.ndarray) -> bytes:
     return pixels.astype("<u2").tobytes()
 
 
+def _draw_flow_person_name(view: np.ndarray, person_name: str | None, baseline: int) -> None:
+    """Draw a readable Latin face-database name within the LCD text area."""
+    label = person_name.strip() if isinstance(person_name, str) else ""
+    if not label or not label.isascii() or not label.isprintable():
+        label = "Unknown"
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = 0.75
+    while cv2.getTextSize(label, font, scale, 2)[0][0] > 216 and scale > 0.45:
+        scale = max(0.45, scale * 0.9)
+    if cv2.getTextSize(label, font, scale, 2)[0][0] > 216:
+        while label and cv2.getTextSize(label + "...", font, scale, 2)[0][0] > 216:
+            label = label[:-1]
+        label = label.rstrip() + "..."
+    width = cv2.getTextSize(label, font, scale, 2)[0][0]
+    cv2.putText(view, label, ((LCD_WIDTH - width) // 2, baseline),
+                font, scale, (229, 142, 22), 2, cv2.LINE_AA)
+
+
 class LcdDisplay:
     """One owner of the known fb_st7789v RGB565 framebuffer."""
 
@@ -48,6 +66,7 @@ class LcdDisplay:
         tty_path: str | Path = "/dev/tty7",
         standby_asset_path: str | Path | None = None,
         flow_asset_path: str | Path | None = None,
+        estimated_flow_asset_path: str | Path | None = None,
     ) -> None:
         sysfs = Path(sysfs_path)
         name = (sysfs / "name").read_text().strip()
@@ -71,6 +90,12 @@ class LcdDisplay:
             else Path(__file__).resolve().parent / "assets" / "flow_240x320.png"
         )
         self._flow_background: np.ndarray | None = None
+        self._estimated_flow_asset_path = (
+            Path(estimated_flow_asset_path)
+            if estimated_flow_asset_path is not None
+            else Path(__file__).resolve().parent / "assets" / "flow_estimated_240x320.png"
+        )
+        self._estimated_flow_background: np.ndarray | None = None
         self._fb = open(fb_path, "wb", buffering=0)
         try:
             with open(tty_path, "wb", buffering=0) as tty:
@@ -153,8 +178,10 @@ class LcdDisplay:
         if written != LCD_WIDTH * LCD_HEIGHT * 2:
             raise OSError(f"LCD 待機圖寫入不足：{written} bytes")
 
-    def show_flow_volume(self, volume_ml: float) -> None:
-        """Draw the calibrated volume on the fixed Chinese-label screen."""
+    def show_flow_volume(
+        self, volume_ml: float, *, estimated: bool = False, person_name: str | None = None,
+    ) -> None:
+        """Draw the current person's name and measured volume on the flow card."""
         if (
             isinstance(volume_ml, bool)
             or not isinstance(volume_ml, (int, float))
@@ -162,14 +189,20 @@ class LcdDisplay:
             or volume_ml < 0
         ):
             raise ValueError("裝水量必須是非負有限數值")
-        if self._flow_background is None:
-            if not self._flow_asset_path.is_file():
-                raise FileNotFoundError(f"找不到流量畫面：{self._flow_asset_path}")
-            background = cv2.imread(str(self._flow_asset_path), cv2.IMREAD_COLOR)
+        asset_path = self._estimated_flow_asset_path if estimated else self._flow_asset_path
+        background = self._estimated_flow_background if estimated else self._flow_background
+        if background is None:
+            if not asset_path.is_file():
+                raise FileNotFoundError(f"找不到流量畫面：{asset_path}")
+            background = cv2.imread(str(asset_path), cv2.IMREAD_COLOR)
             if background is None or background.shape != (LCD_HEIGHT, LCD_WIDTH, 3):
                 raise ValueError("流量畫面必須是 240x320 BGR 圖")
-            self._flow_background = background
-        view = self._flow_background.copy()
+            if estimated:
+                self._estimated_flow_background = background
+            else:
+                self._flow_background = background
+        view = background.copy()
+        _draw_flow_person_name(view, person_name, 155)
         label = f"{round(volume_ml)} mL"
         scale = 1.25
         while cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0] > 216:
@@ -182,7 +215,7 @@ class LcdDisplay:
         if written != LCD_WIDTH * LCD_HEIGHT * 2:
             raise OSError(f"LCD 流量畫面寫入不足：{written} bytes")
 
-    def show_flow_pulses(self, pulse_count: int) -> None:
+    def show_flow_pulses(self, pulse_count: int, *, person_name: str | None = None) -> None:
         """Show a raw session count without presenting it as calibrated volume."""
         if isinstance(pulse_count, bool) or not isinstance(pulse_count, int) or pulse_count < 0:
             raise ValueError("流量脈波數必須是非負整數")
@@ -191,6 +224,7 @@ class LcdDisplay:
                     0.73, (74, 66, 28), 2, cv2.LINE_AA)
         cv2.putText(view, "NOT CALIBRATED", (21, 115), cv2.FONT_HERSHEY_SIMPLEX,
                     0.48, (74, 66, 28), 1, cv2.LINE_AA)
+        _draw_flow_person_name(view, person_name, 145)
         cv2.putText(view, "PULSES", (67, 175), cv2.FONT_HERSHEY_SIMPLEX,
                     0.63, (74, 66, 28), 2, cv2.LINE_AA)
         label = str(pulse_count)

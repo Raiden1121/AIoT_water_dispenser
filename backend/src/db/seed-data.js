@@ -18,7 +18,7 @@ export const DEFAULT_TEAM_MEMBERS = [
   {
     username: 'cychen',
     display_name: '陳俊岳',
-    face_person_id: 2,
+    face_person_id: 7,
     height_cm: 176,
     weight_kg: 72,
     daily_goal_ml: null,
@@ -151,6 +151,14 @@ export function seedDefaultUsers(db, { bcryptRounds = 10, nowIso } = {}) {
       inserted += 1
     }
   }
+
+  // The original web seed used 2 for Chris, while the read-only face DB uses 7.
+  // Existing installations need this correction because ON CONFLICT above keeps old rows.
+  db.run(
+    `UPDATE users SET face_person_id = 7, updated_at = ?
+     WHERE username = 'cychen' AND face_person_id = 2`,
+    timestamp,
+  )
 
   const totalUsers = db.get('SELECT COUNT(*) AS count FROM users')?.count ?? 0
   return { inserted, totalUsers }

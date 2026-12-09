@@ -12,7 +12,7 @@
 - **夥伴維護的目錄（軟體組絕對不動）**：`raspberry_pi/`、`config/`、`web/`、`tests/`。
 - **軟體後端 `backend/`**：獨立維護應用資料庫 `backend/data/water_app.sqlite3`，提供：
   1. **雙軌帳號隔離認證**：`rytsai / cychen / jmtsai` 三位真人組員僅接收真實飲水機推播；`demo` 展示帳號獨立呈現近 7 天示範數據。
-  2. **硬體事件接收端點**：`POST /api/water-records`（`session_id` 冪等防重）與 `POST /api/auth/face-handoff`（60 秒一次性臉部交接）。
+  2. **硬體事件接收端點**：`POST /api/water-records`（`session_id` 冪等防重）與瀏覽器專屬 `face-scan` 鏡頭登入。
   3. **統計聚合服務**：依 **台北時間（`Asia/Taipei`）** 計算今日達成率、近 7 天趨勢與早／午／晚／夜 4 時段佔比。
   4. **Azure OpenAI 整合與雙層 Guardrail**：在後端安全保管金鑰，實作 MVP 個人飲水分析與嚴格 Guardrail 問答。
   5. **單一服務靜態託管**：生產模式自動託管 `../frontend/dist` 與 React Router SPA fallback，讓樹莓派只需跑一個 Node.js 程序。
@@ -47,7 +47,7 @@ backend/
 │   │   └── device-auth.js               # X-Device-Token 硬體保護驗證
 │   ├── routes/
 │   │   ├── health.js                    # GET /api/health
-│   │   ├── auth.js                      # login, logout, me, face-handoff, face-status, face-login
+│   │   ├── auth.js                      # login, logout, me
 │   │   ├── profile.js                   # PATCH /api/me/profile
 │   │   ├── water-records.js             # POST /api/water-records, GET /api/me/water-records
 │   │   ├── stats.js                     # GET /api/me/stats/overview
@@ -128,7 +128,7 @@ npm run seed
 | --- | --- | --- | --- | --- |
 | `NULL` | `demo` | 展示範例帳號 | `170 cm` / `65 kg`（`2,145 mL`） | **內建滾動近 7 天示範數據**（不與硬體碰撞，專供展示視覺化與 AI） |
 | `1` | `rytsai` | 蔡瑞陽 | `174 cm` / `68 kg`（`2,244 mL`） | 真實飲水機推播（初始 0 筆） |
-| `2` | `cychen` | 陳俊岳 | `176 cm` / `72 kg`（`2,376 mL`） | 真實飲水機推播（初始 0 筆） |
+| `7` | `cychen` | 陳俊岳 | `176 cm` / `72 kg`（`2,376 mL`） | 真實飲水機推播（初始 0 筆） |
 | `3` | `jmtsai` | 蔡仁懋 | `171 cm` / `64 kg`（`2,112 mL`） | 真實飲水機推播（初始 0 筆） |
 
 ---
@@ -139,7 +139,7 @@ npm run seed
 
 | 模式 | 指令（於 `backend/` 執行） | 適用情境 | 瀏覽器開啟網址 |
 | --- | --- | --- | --- |
-| **單一服務正式／Pi 模式（推薦）** | `npm run deploy:single` | 只需開一個終端機：重新打包前端並由 Node.js 同時提供網站與 API | `http://localhost:3001`<br>或同 Wi-Fi `http://<IP>:3001` |
+| **本機單一服務開發模式** | `npm run deploy:single` | 重新打包前端並由 Node.js 同時提供網站與 API | `http://localhost:3001`；Pi 鏡頭登入見 [`../deploy/pi/README.md`](../deploy/pi/README.md) |
 | **快速單一服務啟動** | `npm run start:single` | 前端已打包過，直接啟動（若尚未打包會自動先 build） | `http://localhost:3001` |
 | **純後端開發模式** | `npm run dev` | 搭配另一個終端機 `cd frontend && npm run dev` 熱更新開發（5173 → 3001） | `http://localhost:5173` |
 
@@ -151,14 +151,8 @@ cd backend
 # 模擬飲水機即時出水 250 mL 給蔡瑞陽（face_person_id=1）
 npm run mock:dispense
 
-# 自訂對象與水量（例如：幫陳俊岳 face=2 倒水 380 mL）
-node scripts/mock-hardware-push.js --single --face 2 --ml 380
-
-# 模擬飲水機剛完成人臉辨識，建立 60 秒一次性登入交接（供 /login 一鍵登入）
-npm run mock:face
-
-# 自訂人臉交接對象（例如：face_person_id=3 蔡仁懋）
-node scripts/mock-hardware-push.js --face-handoff 3
+# 自訂對象與水量（例如：幫陳俊岳 face=7 倒水 380 mL）
+node scripts/mock-hardware-push.js --single --face 7 --ml 380
 
 # （選用）為三位真人組員灌入 7 天測試紀錄；測完後可用 mock:clean-members 清空
 npm run mock:seed-7days
@@ -170,7 +164,7 @@ npm run mock:clean-members
 ```bash
 cd backend
 npm test
-# 目前共 7 個測試檔、27 項測試：涵蓋 SQLite、認證隔離、臉部交接、時區統計、冪等防重、Azure Guardrail 與 SPA 託管
+# 目前共 8 個測試檔、34 項測試：涵蓋 SQLite、認證隔離、手機鏡頭登入、時區統計、冪等防重、Azure Guardrail 與 SPA 託管
 ```
 
 ---
@@ -178,9 +172,9 @@ npm test
 ## 5. 樹莓派 5 部署與區網連線小提醒
 
 1. **同一熱點／Wi-Fi**：讓樹莓派 5 與展示用筆電／手機連上**同一個手機熱點或區域網路**（若有連外網即可同時呼叫 Azure OpenAI；若完全無外網可將 `backend/.env` 的 `AI_FALLBACK_MODE` 設為 `true`）。
-2. **取得連線網址**：啟動 `npm run deploy:single` 後，終端機可直接看到印出的 `[backend] LAN access (same Wi-Fi): http://192.168.x.x:3001`。
+2. **取得連線網址**：Pi 啟用 Caddy 與本機 CA 後，以 `https://<Pi IP>/login` 開啟；手機須先信任 CA 公開根憑證。部署與檢查步驟見 [`../deploy/pi/README.md`](../deploy/pi/README.md)。
 3. **手機跨裝置連入注意事項（Windows 開發時）**：若同一 Wi-Fi 的手機打不開 Windows 筆電的 `http://192.168.x.x:3001`，請檢查 Windows 防火牆是否允許 Node.js 或 TCP `3001` 埠連入，並確認 Wi-Fi 設定為「私人網路」。
-4. **硬體 Python 對接**：`POST /api/water-records` 與 `POST /api/auth/face-handoff` 的完整規格與範例程式碼請見 [`../docs/api-contract.md`](../docs/api-contract.md#2-%E7%B5%A6%E7%A1%AC%E9%AB%94%E9%9F%8C%E9%AB%94%E5%A4%A5%E4%BC%B4raspberry_pi%E7%9A%84%E5%B0%8D%E6%8E%A5%E7%AB%AF%E9%BB%9E)。
+4. **硬體 Python 對接**：`POST /api/water-records` 與手機鏡頭登入的完整規格請見 [`../docs/api-contract.md`](../docs/api-contract.md#2-%E7%B5%A6%E7%A1%AC%E9%AB%94%E9%9F%8C%E9%AB%94%E5%A4%A5%E4%BC%B4raspberry_pi%E7%9A%84%E5%B0%8D%E6%8E%A5%E7%AB%AF%E9%BB%9E)。
 
 ---
 

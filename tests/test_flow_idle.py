@@ -12,25 +12,25 @@ from flow_measurement import FlowMeasurementError
 
 
 class FlowIdleTimerTests(unittest.TestCase):
-    def test_no_pulses_expires_at_sixty_seconds(self):
+    def test_no_pulses_expires_at_twenty_seconds(self):
         timer = FlowIdleTimer(start_pulses=10, started_at=5.0)
 
-        self.assertFalse(timer.observe(10, 64.9))
-        self.assertTrue(timer.observe(10, 65.0))
+        self.assertFalse(timer.observe(10, 24.9))
+        self.assertTrue(timer.observe(10, 25.0))
 
     def test_new_pulse_resets_deadline_even_at_old_deadline(self):
         timer = FlowIdleTimer(start_pulses=10, started_at=5.0)
 
-        self.assertFalse(timer.observe(11, 65.0))
-        self.assertFalse(timer.observe(11, 124.9))
-        self.assertTrue(timer.observe(11, 125.0))
+        self.assertFalse(timer.observe(11, 25.0))
+        self.assertFalse(timer.observe(11, 44.9))
+        self.assertTrue(timer.observe(11, 45.0))
 
     def test_unchanged_count_does_not_reset_deadline(self):
         timer = FlowIdleTimer(start_pulses=0, started_at=0.0)
 
-        self.assertFalse(timer.observe(0, 30.0))
-        self.assertFalse(timer.observe(0, 59.9))
-        self.assertTrue(timer.observe(0, 60.0))
+        self.assertFalse(timer.observe(0, 10.0))
+        self.assertFalse(timer.observe(0, 19.9))
+        self.assertTrue(timer.observe(0, 20.0))
 
     def test_rejects_invalid_count_and_clock(self):
         for bad_count in (True, -1, 4, 5.5):

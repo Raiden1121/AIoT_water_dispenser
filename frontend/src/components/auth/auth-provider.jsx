@@ -36,10 +36,12 @@ export function AuthProvider({ children }) {
     return data.user
   }, [])
 
-  const loginWithFace = useCallback(async (handoffId) => {
-    const data = await authApi.faceLogin(handoffId)
-    setSession({ status: 'authenticated', user: data.user })
-    return data.user
+  const loginWithFaceFrame = useCallback(async (frame, signal) => {
+    const data = await authApi.uploadFaceFrame(frame, signal)
+    if (data.status === 'authenticated') {
+      setSession({ status: 'authenticated', user: data.user })
+    }
+    return data
   }, [])
 
   const logout = useCallback(async () => {
@@ -71,11 +73,11 @@ export function AuthProvider({ children }) {
       user: session.user,
       isAuthenticated: session.status === 'authenticated',
       login,
-      loginWithFace,
+      loginWithFaceFrame,
       logout,
       updateProfile,
     }),
-    [session, login, loginWithFace, logout, updateProfile],
+    [session, login, loginWithFaceFrame, logout, updateProfile],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

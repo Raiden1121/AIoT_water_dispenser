@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '@/App'
+import { RecordsTable } from '@/components/dashboard/records-table'
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -65,6 +66,13 @@ function makeRecord(id, volumeMl, stopReason, pulses) {
     stop_reason: stopReason,
   }
 }
+
+it('labels estimated mL in desktop and mobile water records', () => {
+  render(<RecordsTable items={[{
+    ...makeRecord(1, 262.4, 'completed', 1210), measurement_status: 'estimated',
+  }]} total={1} />)
+  expect(screen.getAllByText('估計')).toHaveLength(2)
+})
 
 describe('Batch 3B Dashboard Analytics (Demo Showcase vs. Real Member Empty/Error States)', () => {
   afterEach(() => {

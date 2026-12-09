@@ -1,0 +1,15 @@
+[Unit]
+Description=WaterDrop loopback face login worker
+After=network.target
+
+[Service]
+Type=simple
+User=user
+WorkingDirectory=/home/user/workspace/aiot-recognition
+ExecStart=/usr/bin/python3 -u /home/user/workspace/aiot-recognition/face_login_worker.py --port 8765
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

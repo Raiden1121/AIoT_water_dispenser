@@ -2,8 +2,9 @@
   <title>裝水量即時顯示背景</title>
   <rect width="240" height="320" fill="#ffffff"/>
   <path d="M120 34 C104 58 82 85 82 106 C82 127 99 144 120 144 C141 144 158 127 158 106 C158 85 136 58 120 34 Z"
+        transform="translate(26.4, 2) scale(0.78)"
         fill="#e7f6ff" stroke="#168ee5" stroke-width="5"/>
-  <path d="M101 95 C95 109 102 122 112 126" fill="none" stroke="#50b9ed" stroke-width="5" stroke-linecap="round"/>
+  <path d="M101 95 C95 109 102 122 112 126" transform="translate(26.4, 2) scale(0.78)" fill="none" stroke="#50b9ed" stroke-width="5" stroke-linecap="round"/>
   <text x="120" y="191" text-anchor="middle" font-family="Heiti TC, sans-serif"
         font-size="29" font-weight="bold" fill="#173c58">裝水量</text>
   <line x1="32" y1="210" x2="208" y2="210" stroke="#b8ddec" stroke-width="2"/>

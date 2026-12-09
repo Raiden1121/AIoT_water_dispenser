@@ -5,6 +5,7 @@ import argparse
 from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import math
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import signal
 import sys
 import time
 from typing import Protocol
+from uuid import uuid4
 
 import cv2
 import numpy as np
@@ -20,11 +22,12 @@ if __package__:
     from .face_photo_utils import DB_PATH, load_models
     from .face_store import RegisteredPerson, load_registered_people
     from .lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
-    from .pir_wake import PirInput, PirWakeTimer
+    from .pir_wake import NoFaceTimeout, PirInput, PirWakeTimer
     from .recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
     from .flow_measurement import FlowConfig, FlowMeasurementError, FlowSession
     from .flow_idle import FlowIdleTimer
     from .flow_pulse import FlowPulseCounter
+    from .water_reporter import FlowRecordSession, WaterRecordReporter, WaterReportConfig
     from .identity import (
         AMBIGUITY_MARGIN,
         DEFAULT_THRESHOLD,
@@ -37,11 +40,12 @@ else:  # Support ``python live_recognize.py`` from the recognition directory.
     from face_photo_utils import DB_PATH, load_models
     from face_store import RegisteredPerson, load_registered_people
     from lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
-    from pir_wake import PirInput, PirWakeTimer
+    from pir_wake import NoFaceTimeout, PirInput, PirWakeTimer
     from recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
     from flow_measurement import FlowConfig, FlowMeasurementError, FlowSession
     from flow_idle import FlowIdleTimer
     from flow_pulse import FlowPulseCounter
+    from water_reporter import FlowRecordSession, WaterRecordReporter, WaterReportConfig
     from identity import (
         AMBIGUITY_MARGIN,
         DEFAULT_THRESHOLD,
@@ -315,6 +319,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="啟動及結束計量後，先等 PIR 持續低位指定秒數再接受新觸發",
     )
     parser.add_argument(
+        "--no-face-standby-seconds",
+        type=float,
+        help="PIR 開相機後連續指定秒數沒偵測到人臉就回待機，並等 PIR 重新觸發；"
+             "須搭配大於 0 的 --pir-arm-low-seconds",
+    )
+    parser.add_argument(
         "--recognized-hold-seconds",
         type=float,
         default=5.0,
@@ -326,9 +336,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="啟用校正後的流量顯示；指定本機 flow.toml（須同時使用 --pir-gpio 和 --lcd）",
     )
     parser.add_argument(
+        "--flow-estimate-config",
+        type=Path,
+        help="啟用暫定係數的估計 mL 顯示；flow.toml 須明確標記 calibration_confirmed=false",
+    )
+    parser.add_argument(
         "--flow-raw-gpio",
         type=int,
-        help="未校正時顯示本次原始脈波數；不可與 --flow-config 同用",
+        help="診斷時顯示本次原始脈波數；不可與其他流量模式同用",
+    )
+    parser.add_argument(
+        "--water-report-config", type=Path,
+        help="取水紀錄上傳設定；normal 只可搭配 mL 流量模式，off 可用於測試",
     )
     parser.add_argument(
         "--threshold",
@@ -373,18 +392,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("PIR 待機低位時間必須是非負數")
     if not math.isfinite(args.recognized_hold_seconds) or args.recognized_hold_seconds <= 0:
         parser.error("辨識保持時間必須大於 0")
+    if args.no_face_standby_seconds is not None:
+        if not math.isfinite(args.no_face_standby_seconds) or args.no_face_standby_seconds <= 0:
+            parser.error("--no-face-standby-seconds 必須大於 0")
+        if args.pir_gpio is None:
+            parser.error("--no-face-standby-seconds 必須同時使用 --pir-gpio")
+        if args.pir_arm_low_seconds <= 0:
+            # Without a re-arm, a PIR that is still high would reopen the camera at once.
+            parser.error("--no-face-standby-seconds 須搭配大於 0 的 --pir-arm-low-seconds")
     if args.lcd and args.headless:
         parser.error("--lcd 與 --headless 只能擇一")
     if args.flow_config is not None and (args.pir_gpio is None or not args.lcd):
         parser.error("--flow-config 必須同時使用 --pir-gpio 與 --lcd")
-    if args.flow_raw_gpio is not None:
+    if args.flow_estimate_config is not None:
         if args.flow_config is not None:
-            parser.error("--flow-raw-gpio 不可與 --flow-config 同用")
+            parser.error("--flow-estimate-config 不可與 --flow-config 同用")
+        if args.pir_gpio is None or not args.lcd:
+            parser.error("--flow-estimate-config 必須同時使用 --pir-gpio 與 --lcd")
+    if args.flow_raw_gpio is not None:
+        if args.flow_config is not None or args.flow_estimate_config is not None:
+            parser.error("--flow-raw-gpio 不可與其他流量模式同用")
         if args.pir_gpio is None or not args.lcd:
             parser.error("--flow-raw-gpio 必須同時使用 --pir-gpio 與 --lcd")
         if not 0 <= args.flow_raw_gpio <= 27 or args.flow_raw_gpio == args.pir_gpio:
             parser.error("--flow-raw-gpio 必須是 0 到 27 且與 PIR 不同的 BCM GPIO")
+    if args.water_report_config is not None and not (args.flow_config or args.flow_estimate_config):
+        parser.error("--water-report-config 須搭配 mL 流量模式")
     return args
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def open_camera(
@@ -532,16 +570,27 @@ def main(
     names as identity keys.
     """
     args = parse_args(argv)
+    flow_estimated = args.flow_estimate_config is not None
+    flow_config_path = args.flow_estimate_config if flow_estimated else args.flow_config
     flow_config: FlowConfig | None = None
-    if args.flow_config is not None:
+    if flow_config_path is not None:
         try:
-            flow_config = FlowConfig.from_toml(args.flow_config)
+            flow_config = FlowConfig.from_toml(
+                flow_config_path, require_confirmed=not flow_estimated
+            )
             if flow_config.gpio == args.pir_gpio:
                 raise FlowMeasurementError("流量 GPIO 與 PIR GPIO 不可相同")
         except (OSError, ValueError) as exc:
             print(f"[ERROR] 流量設定無效：{exc}", file=sys.stderr)
             return 1
     flow_gpio = flow_config.gpio if flow_config is not None else args.flow_raw_gpio
+    report_config = WaterReportConfig(mode="off")
+    if args.water_report_config is not None:
+        try:
+            report_config = WaterReportConfig.from_toml(args.water_report_config)
+        except (OSError, ValueError) as exc:
+            print(f"[ERROR] 取水上傳設定無效：{exc}", file=sys.stderr)
+            return 1
     try:
         registered = load_registered_people(DB_PATH)
     except (FileNotFoundError, RuntimeError, ValueError) as exc:
@@ -567,10 +616,18 @@ def main(
     flow_counter: FlowPulseCounter | None = None
     flow_session: FlowSession | None = None
     flow_idle_timer: FlowIdleTimer | None = None
+    record_session: FlowRecordSession | None = None
+    reporter: WaterRecordReporter | None = None
     raw_flow_start_pulses: int | None = None
+    flow_person_name: str | None = None
     flow_fault = False
     last_flow_display: int | None = None
+    last_flow_volume: float | None = None
+    last_flow_logged_value: int | None = None
+    last_flow_log_at: float | None = None
+    volume_log_prefix = "[估計裝水量]" if flow_estimated else "[裝水量]"
     wake_timer: PirWakeTimer | None = None
+    no_face_timer: NoFaceTimeout | None = None
     handoff_gate: RecognitionHandoffGate | None = None
     if args.pir_gpio is not None:
         try:
@@ -607,12 +664,36 @@ def main(
             print(f"[ERROR] {exc}", file=sys.stderr)
             return 1
 
+    if report_config.mode == "normal":
+        try:
+            assert report_config.token_file is not None
+            assert report_config.outbox_path is not None
+            assert report_config.api_url is not None
+            token = report_config.token_file.read_text(encoding="utf-8").strip()
+            reporter = WaterRecordReporter(report_config.outbox_path, report_config.api_url, token)
+            for interrupted_id in reporter.recover_interrupted():
+                print(f"[WARN] 未完成計量 session_id={interrupted_id}，未上傳", flush=True)
+            reporter.start()
+            print("[取水上傳] 一般取水模式已啟用", flush=True)
+        except (OSError, ValueError) as exc:
+            print(f"[ERROR] 無法啟動取水上傳：{exc}", file=sys.stderr)
+            if camera is not None:
+                camera.release()
+            if flow_counter is not None:
+                flow_counter.close()
+            if pir is not None:
+                pir.close()
+            if lcd is not None:
+                lcd.close()
+            return 1
+
     tracker = FaceTracker()
     window_name = "YuNet + SFace Live Recognition"
     fps = 0.0
     failed_reads = 0
     exit_code = 0
     resume_requested = False
+    resume_reason = "completed"
     previous_resume_handler = None
     last_headless_status: str | None = None
     print(
@@ -623,9 +704,10 @@ def main(
     try:
         if handoff_gate is not None:
             def request_resume(_signal_number, _frame) -> None:
-                nonlocal resume_requested
+                nonlocal resume_requested, resume_reason
                 if handoff_gate.waiting_for_dispense and not flow_fault:
                     resume_requested = True
+                    resume_reason = "manual"
 
             previous_resume_handler = signal.signal(signal.SIGUSR1, request_resume)
             print(f"辨識程序 PID={os.getpid()}；出水結束模擬命令：kill -USR1 {os.getpid()}", flush=True)
@@ -641,12 +723,46 @@ def main(
                         time.sleep(0.1)
                         continue
                     if resume_requested:
+                        if flow_session is not None and record_session is not None:
+                            assert flow_counter is not None and reporter is not None
+                            try:
+                                total = flow_counter.total_pulses()
+                                final_volume = flow_session.volume_ml(total)
+                                if record_session.observe(total, utc_now_iso()):
+                                    reporter.mark_active(record_session.session_id)
+                                record = record_session.finish(final_volume, resume_reason)
+                                if record is not None:
+                                    reporter.enqueue(record)
+                                    print(
+                                        f"[取水上傳] 已排入待送佇列 session_id={record_session.session_id} "
+                                        f"{record['volume_ml']:.1f} mL",
+                                        flush=True,
+                                    )
+                                reporter.clear_active(record_session.session_id)
+                                last_flow_volume = final_volume
+                            except (OSError, RuntimeError, ValueError, FlowMeasurementError) as exc:
+                                print(f"[ERROR] 本次取水無法保存：{exc}", file=sys.stderr)
+                                flow_fault = True
+                                assert lcd is not None
+                                lcd.show_flow_error()
+                                continue
+                        if flow_session is not None and last_flow_volume is not None:
+                            print(
+                                f"{volume_log_prefix} 本次結束 {last_flow_volume:.1f} mL",
+                                flush=True,
+                            )
                         handoff_gate.resume_after_dispense()
                         resume_requested = False
+                        resume_reason = "completed"
                         flow_session = None
+                        record_session = None
                         flow_idle_timer = None
                         raw_flow_start_pulses = None
+                        flow_person_name = None
                         last_flow_display = None
+                        last_flow_volume = None
+                        last_flow_logged_value = None
+                        last_flow_log_at = None
                         wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
                         if lcd is not None:
                             lcd.show_standby()
@@ -656,12 +772,28 @@ def main(
                             try:
                                 total = flow_counter.total_pulses()
                                 volume = flow_session.volume_ml(total)
+                                if record_session is not None and record_session.observe(total, utc_now_iso()):
+                                    assert reporter is not None
+                                    reporter.mark_active(record_session.session_id)
                                 rounded = round(volume)
                                 if rounded != last_flow_display:
-                                    lcd.show_flow_volume(volume)
+                                    if flow_estimated:
+                                        lcd.show_flow_volume(volume, estimated=True, person_name=flow_person_name)
+                                    else:
+                                        lcd.show_flow_volume(volume, person_name=flow_person_name)
                                     last_flow_display = rounded
+                                last_flow_volume = volume
+                                now = time.monotonic()
+                                if (
+                                    rounded != last_flow_logged_value
+                                    and last_flow_log_at is not None
+                                    and now - last_flow_log_at >= 1.0
+                                ):
+                                    print(f"{volume_log_prefix} {rounded} mL", flush=True)
+                                    last_flow_logged_value = rounded
+                                    last_flow_log_at = now
                                 assert flow_idle_timer is not None
-                                if flow_idle_timer.observe(total, time.monotonic()):
+                                if flow_idle_timer.observe(total, now):
                                     resume_requested = True
                             except (OSError, RuntimeError, FlowMeasurementError) as exc:
                                 print(f"[ERROR] 流量計讀值失敗：{exc}", file=sys.stderr)
@@ -675,7 +807,7 @@ def main(
                                     raise FlowMeasurementError("流量脈波讀值倒退")
                                 count = total - raw_flow_start_pulses
                                 if count != last_flow_display:
-                                    lcd.show_flow_pulses(count)
+                                    lcd.show_flow_pulses(count, person_name=flow_person_name)
                                     last_flow_display = count
                                 assert flow_idle_timer is not None
                                 if flow_idle_timer.observe(total, time.monotonic()):
@@ -715,6 +847,7 @@ def main(
                             )
                         closing_camera = camera
                         camera = None
+                        no_face_timer = None
                         try:
                             closing_camera.release()
                         except Exception as exc:
@@ -745,6 +878,8 @@ def main(
                     tracker = FaceTracker()
                     handoff_gate.cancel_candidate()
                     failed_reads = 0
+                    if args.no_face_standby_seconds is not None:
+                        no_face_timer = NoFaceTimeout(args.no_face_standby_seconds)
             frame_started = time.perf_counter()
             try:
                 ok, frame = camera.read()
@@ -898,13 +1033,24 @@ def main(
                     now=captured_monotonic,
                 )
                 if handoff is not None:
+                    person = registered.get(handoff.person_id)
+                    flow_person_name = person.name if person is not None else None
                     if flow_gpio is not None:
                         assert flow_counter is not None
                         try:
                             baseline = flow_counter.total_pulses()
-                            flow_idle_timer = FlowIdleTimer(baseline, time.monotonic())
+                            started_at = time.monotonic()
+                            flow_idle_timer = FlowIdleTimer(baseline, started_at)
                             if flow_config is not None:
                                 flow_session = FlowSession(baseline, flow_config.pulses_per_liter)
+                                if reporter is not None:
+                                    record_session = FlowRecordSession(
+                                        str(uuid4()), handoff.person_id, baseline,
+                                        "estimated" if flow_estimated else "confirmed",
+                                    )
+                                last_flow_volume = 0.0
+                                last_flow_logged_value = 0
+                                last_flow_log_at = started_at
                             else:
                                 raw_flow_start_pulses = baseline
                         except (OSError, RuntimeError, FlowMeasurementError) as exc:
@@ -922,6 +1068,7 @@ def main(
                         )
                     closing_camera = camera
                     camera = None
+                    no_face_timer = None
                     assert closing_camera is not None
                     try:
                         closing_camera.release()
@@ -935,13 +1082,47 @@ def main(
                         if flow_fault:
                             lcd.show_flow_error()
                         elif flow_session is not None:
-                            lcd.show_flow_volume(0)
+                            if flow_estimated:
+                                lcd.show_flow_volume(0, estimated=True, person_name=flow_person_name)
+                            else:
+                                lcd.show_flow_volume(0, person_name=flow_person_name)
                             last_flow_display = 0
+                            print(f"{volume_log_prefix} 0 mL", flush=True)
                         elif raw_flow_start_pulses is not None:
-                            lcd.show_flow_pulses(0)
+                            lcd.show_flow_pulses(0, person_name=flow_person_name)
                             last_flow_display = 0
                         else:
                             lcd.show_blank("Waiting for water stop")
+            if no_face_timer is not None and camera is not None and no_face_timer.observe(
+                len(face_list), captured_monotonic
+            ):
+                # A PIR wake with no face in view (e.g. someone passing at the side):
+                # return to standby and require a fresh PIR trigger before reopening.
+                assert handoff_gate is not None
+                print(
+                    f"[待機] {args.no_face_standby_seconds:g} 秒未偵測到人臉，等待 PIR 重新觸發",
+                    flush=True,
+                )
+                if observation_sink is not None:
+                    observation_sink(
+                        make_identity_observation(
+                            {}, face_count=0, observed_monotonic=captured_monotonic
+                        )
+                    )
+                closing_camera = camera
+                camera = None
+                no_face_timer = None
+                try:
+                    closing_camera.release()
+                except Exception as exc:
+                    print(f"[ERROR] 無法釋放攝影機：{exc}", file=sys.stderr)
+                    exit_code = 1
+                    break
+                tracker = FaceTracker()
+                handoff_gate.cancel_candidate()
+                wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
+                if lcd is not None:
+                    lcd.show_standby()
     except KeyboardInterrupt:
         if lcd is not None:
             lcd.show_blank("Stopped")
@@ -964,6 +1145,8 @@ def main(
             except Exception:
                 pass
     finally:
+        if reporter is not None:
+            reporter.stop()
         if previous_resume_handler is not None:
             try:
                 signal.signal(signal.SIGUSR1, previous_resume_handler)

@@ -1,0 +1,7 @@
+[water_report]
+# 校正或清洗測試時改為 "off"，並在停止出水後重啟辨識服務。
+mode = "off"
+# 一般取水時改為 "normal"，並建立下方 token_file 指定的私有檔案。
+api_url = "http://127.0.0.1:3001/api/water-records"
+token_file = "/home/user/workspace/aiot-recognition/water-report.token"
+outbox_path = "/home/user/workspace/aiot-recognition/data/water-report-outbox.sqlite3"

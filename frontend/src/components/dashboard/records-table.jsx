@@ -17,6 +17,12 @@ import {
   getStopReasonMeta,
 } from '@/lib/hydration'
 
+function MeasurementBadge({ status }) {
+  const label = status === 'estimated' ? '估計' : status === 'confirmed' ? '已校正' : '未標記'
+  const tone = status === 'estimated' ? 'sunburst' : status === 'confirmed' ? 'mint' : 'mist'
+  return <Badge tone={tone} size="sm">{label}</Badge>
+}
+
 export function RecordsTable({
   items = [],
   total = 0,
@@ -80,7 +86,10 @@ export function RecordsTable({
                           {formatTaipeiDateTime(row.started_at)}
                         </td>
                         <td className="px-4 py-3 font-extrabold tabular-nums">
-                          {formatMl(row.volume_ml)}
+                          <span className="inline-flex items-center gap-2">
+                            {formatMl(row.volume_ml)}
+                            <MeasurementBadge status={row.measurement_status} />
+                          </span>
                         </td>
                         <td className="px-4 py-3 font-medium tabular-nums">
                           {formatDuration(row.duration_seconds)}
@@ -116,6 +125,7 @@ export function RecordsTable({
                         <p className="text-lg font-extrabold tabular-nums">
                           {formatMl(row.volume_ml)}
                         </p>
+                        <MeasurementBadge status={row.measurement_status} />
                         <p className="text-xs font-bold tabular-nums text-carbon/75">
                           {formatTaipeiDateTime(row.started_at)}
                         </p>
@@ -138,7 +148,7 @@ export function RecordsTable({
 
       <CardFooter divider>
         <p className="text-xs font-medium text-carbon/70">
-          註：數據來自飲水機水流量計（YF-S401）之取水量紀錄，單位為 mL。
+          註：數據來自飲水機水流量計（YF-S401），單位為 mL；「估計」表示仍使用暫定校正係數。
         </p>
 
         {total > limit ? (

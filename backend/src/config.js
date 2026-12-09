@@ -55,7 +55,8 @@ export function loadConfig(env = process.env) {
       (env.SESSION_SECRET ?? 'dev-only-waterdrop-session-secret-change-me').trim(),
     sessionTtlHours: parsePositiveInt(env.SESSION_TTL_HOURS, 168),
     deviceApiToken,
-    faceHandoffTtlSeconds: parsePositiveInt(env.FACE_HANDOFF_TTL_SECONDS, 60),
+    faceWorkerUrl: (env.FACE_WORKER_URL ?? 'http://127.0.0.1:8765').trim(),
+    secureCookies: parseBool(env.SECURE_COOKIES, env.NODE_ENV === 'production'),
     azureOpenAI: {
       endpoint: azureEndpoint,
       apiKey: azureApiKey,

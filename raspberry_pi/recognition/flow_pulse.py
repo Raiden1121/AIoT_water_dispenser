@@ -15,7 +15,9 @@ class FlowPulseCounter:
         self._lock = Lock()
         self._count = 0
         self._closed = False
-        self._device = DigitalInputDevice(gpio, pull_up=False)
+        self._device = DigitalInputDevice(
+            gpio, pull_up=None, active_state=True, bounce_time=None
+        )
         try:
             self._device.when_activated = self._on_pulse
         except Exception:

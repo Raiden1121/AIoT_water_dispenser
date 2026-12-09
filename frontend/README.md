@@ -50,7 +50,7 @@ frontend/
     │   ├── dashboard-page.jsx       # 個人飲水儀表板 + 10 秒自動輪詢刷新 + MVP AI 分析卡
     │   ├── ai-advisor-page.jsx      # AI 飲水顧問頁 + 個人上下文 + Guardrail 聊天室
     │   └── status-page.jsx          # /status API 與系統健康檢查頁
-    └── __tests__/                   # 8 個 Vitest + Testing Library 測試檔（共 31 項測試）
+    └── __tests__/                   # 8 個 Vitest + Testing Library 測試檔（共 32 項測試）
 ```
 
 ---
@@ -65,7 +65,7 @@ frontend/
 ### 3.2 登入頁 `/login`（[login-page.jsx](./src/pages/login-page.jsx)）
 - **帳號密碼登入**：輸入帳號密碼登入（使用 `HttpOnly` Cookie 維持登入態，重整頁面不會登出）。
 - **展示體驗帳號快填（正式版與開發版皆顯示）**：點擊 **`展示範例帳號 · demo（內建 7 天示範數據）`** 可一鍵填入 `demo / waterdrop123` 體驗完整圖表與 AI 功能；在開發模式（`npm run dev` 或 `VITE_SHOW_DEMO_ACCOUNTS=true`）會額外顯示 `rytsai`、`cychen`、`jmtsai` 快速填入按鈕方便實測。
-- **FACE ID 快速登入卡片**：每 2 秒自動輪詢 `GET /api/auth/face-status`；當飲水機完成人臉辨識並推送交接後，筆電或同區網手機畫面會亮起紫底 **「以 ○○○ 身分一鍵登入」**（手機寬度下會自動置頂顯示），60 秒內點一下即登入。
+- **FACE ID 快速登入卡片**：在可信任的 Pi HTTPS 網址按「開啟鏡頭辨識登入」，手機或電腦將前鏡頭 JPEG 影格送到 Pi；連續確認同一位已註冊組員後，自動登入該瀏覽器。HTTP 區網網址無法使用瀏覽器即時鏡頭。
 
 ### 3.3 個人飲水儀表板 `/dashboard`（[dashboard-page.jsx](./src/pages/dashboard-page.jsx)）
 > 需登入才可進入；`rytsai / cychen / jmtsai` 與 `demo` 資料完全隔離。

@@ -1,5 +1,6 @@
-# Copy to flow.toml only after Pi-side electrical checks and YF-S401 calibration.
+# Copy to flow.toml after recording the actual unit's calibration evidence.
+# calibration_confirmed = false is for explicitly labeled estimate mode only.
 [flow]
 gpio = 5  # BCM GPIO5 / physical Pin 29, only after checking actual wiring
 calibration_confirmed = false
-# pulses_per_liter = <measured from independent calibration>
+# pulses_per_liter = <measured provisional or confirmed coefficient>

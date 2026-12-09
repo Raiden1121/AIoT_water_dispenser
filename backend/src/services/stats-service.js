@@ -87,6 +87,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
       ...meta,
       total_ml: 0,
       count: 0,
+      estimated_count: 0,
       goal_ml: goalMl,
       goal_reached: false,
     })
@@ -100,7 +101,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
   )
 
   const rows = db.all(
-    `SELECT volume_ml, started_at
+    `SELECT volume_ml, started_at, measurement_status
      FROM water_records
      WHERE user_id = ? AND started_at >= ? AND started_at < ?
      ORDER BY started_at ASC`,
@@ -111,6 +112,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
 
   let windowTotalMl = 0
   let windowCount = 0
+  let estimatedCount = 0
 
   for (const row of rows) {
     const startedMs = Date.parse(row.started_at)
@@ -123,6 +125,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
     if (dayBucket) {
       dayBucket.total_ml += volume
       dayBucket.count += 1
+      if (row.measurement_status === 'estimated') dayBucket.estimated_count += 1
     }
 
     const slotKey = classifyTaipeiTimeSlot(getTaipeiHour(startedMs))
@@ -134,6 +137,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
 
     windowTotalMl += volume
     windowCount += 1
+    if (row.measurement_status === 'estimated') estimatedCount += 1
   }
 
   const weekly = Array.from(dailyMap.values()).map((day) => {
@@ -176,6 +180,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
       date: todayEntry.date,
       total_ml: todayTotalMl,
       count: todayEntry.count,
+      estimated_count: todayEntry.estimated_count,
       goal_ml: goalMl,
       completion_pct: completionPct,
       remaining_ml: Math.max(0, Math.round(goalMl - todayTotalMl)),
@@ -186,6 +191,7 @@ export function getUserOverviewStats(db, user, { nowMs = Date.now(), days = 7 } 
     summary_7d: {
       total_ml: roundOneDecimal(windowTotalMl),
       total_count: windowCount,
+      estimated_count: estimatedCount,
       avg_daily_ml: Math.round(windowTotalMl / windowDays),
       avg_per_dispense_ml:
         windowCount > 0 ? Math.round(windowTotalMl / windowCount) : 0,

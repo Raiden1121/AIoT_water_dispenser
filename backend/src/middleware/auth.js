@@ -101,18 +101,18 @@ export function setSessionCookie(res, userId, config, nowMs = Date.now()) {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: false,
+    secure: config.secureCookies ?? false,
     path: '/',
     maxAge: config.sessionTtlHours * 3600 * 1000,
   })
   return token
 }
 
-export function clearSessionCookie(res) {
+export function clearSessionCookie(res, config = {}) {
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: false,
+    secure: config.secureCookies ?? false,
     path: '/',
   })
 }
@@ -132,7 +132,7 @@ export function createRequireAuth({ config, db, nowFn = () => Date.now() }) {
 
     const user = getPublicUserById(db, payload.uid)
     if (!user) {
-      clearSessionCookie(res)
+      clearSessionCookie(res, config)
       return res.status(401).json({
         error: 'UNAUTHORIZED',
         message: '登入工作階段已失效，請重新登入',

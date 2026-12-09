@@ -30,14 +30,16 @@ class FlowConfig:
     pulses_per_liter: float
 
     @classmethod
-    def from_toml(cls, path: Path) -> FlowConfig:
+    def from_toml(cls, path: Path, *, require_confirmed: bool = True) -> FlowConfig:
         with Path(path).open("rb") as file:
             data = tomllib.load(file)
         flow = data.get("flow")
         if not isinstance(flow, dict):
             raise FlowMeasurementError("流量設定缺少 [flow]")
-        if flow.get("calibration_confirmed") is not True:
-            raise FlowMeasurementError("流量計尚未確認校正，不可顯示 mL")
+        if flow.get("calibration_confirmed") is not require_confirmed:
+            if require_confirmed:
+                raise FlowMeasurementError("流量計尚未確認校正，不可顯示正式 mL")
+            raise FlowMeasurementError("估算模式須明確設定 calibration_confirmed = false")
         gpio = flow.get("gpio")
         coefficient = flow.get("pulses_per_liter")
         if not _valid_count(gpio) or gpio > 27:

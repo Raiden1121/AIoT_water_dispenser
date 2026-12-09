@@ -6,6 +6,19 @@ from raspberry_pi.recognition.flow_measurement import FlowConfig, FlowMeasuremen
 
 
 class FlowConfigTests(unittest.TestCase):
+    def test_estimate_mode_requires_explicit_unconfirmed_coefficient(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "flow.toml"
+            path.write_text("[flow]\ngpio = 5\ncalibration_confirmed = false\npulses_per_liter = 4611.666666666667\n")
+            estimate = FlowConfig.from_toml(path, require_confirmed=False)
+            self.assertEqual(estimate.gpio, 5)
+            self.assertAlmostEqual(estimate.pulses_per_liter, 4611.666666666667)
+            with self.assertRaises(FlowMeasurementError):
+                FlowConfig.from_toml(path)
+            path.write_text("[flow]\ngpio = 5\ncalibration_confirmed = true\npulses_per_liter = 4611.666666666667\n")
+            with self.assertRaises(FlowMeasurementError):
+                FlowConfig.from_toml(path, require_confirmed=False)
+
     def test_loads_calibrated_device_values(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "flow.toml"

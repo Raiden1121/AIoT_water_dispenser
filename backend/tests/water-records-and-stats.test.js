@@ -150,7 +150,7 @@ describe('Hardware water-records ingestion, idempotency, isolation, and Asia/Tai
         { sid: 'u1-1', face: 1, ml: 200, t: '2026-12-08T01:00:00.000Z' },
         { sid: 'u1-2', face: 1, ml: 300, t: '2026-12-08T02:00:00.000Z' },
         { sid: 'u1-3', face: 1, ml: 400, t: '2026-12-08T03:00:00.000Z' },
-        { sid: 'u2-1', face: 2, ml: 1500, t: '2026-12-08T03:30:00.000Z' },
+        { sid: 'u2-1', face: 7, ml: 1500, t: '2026-12-08T03:30:00.000Z' },
       ]
       for (const e of events) {
         const res = await invokeApp(app, {

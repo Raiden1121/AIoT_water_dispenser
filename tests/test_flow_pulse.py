@@ -19,8 +19,8 @@ class FlowPulseCounterTests(unittest.TestCase):
         calls = []
         fake_gpiozero = ModuleType("gpiozero")
 
-        def make_device(gpio, *, pull_up):
-            calls.append((gpio, pull_up))
+        def make_device(gpio, *, pull_up, active_state, bounce_time):
+            calls.append((gpio, pull_up, active_state, bounce_time))
             return device
 
         fake_gpiozero.DigitalInputDevice = make_device
@@ -32,7 +32,7 @@ class FlowPulseCounterTests(unittest.TestCase):
             self.assertEqual(counter.total_pulses(), 2)
             counter.close()
 
-        self.assertEqual(calls, [(5, False)])
+        self.assertEqual(calls, [(5, None, True, None)])
         self.assertTrue(device.closed)
         with self.assertRaises(RuntimeError):
             counter.total_pulses()

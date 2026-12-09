@@ -17,8 +17,13 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
   const init = { method, headers, credentials: 'same-origin', signal }
 
   if (body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    init.body = JSON.stringify(body)
+    if (body instanceof Blob) {
+      headers['Content-Type'] = body.type
+      init.body = body
+    } else {
+      headers['Content-Type'] = 'application/json'
+      init.body = JSON.stringify(body)
+    }
   }
 
   let response
@@ -61,12 +66,10 @@ export const authApi = {
   login: (username, password) =>
     apiRequest('/api/auth/login', { method: 'POST', body: { username, password } }),
   logout: () => apiRequest('/api/auth/logout', { method: 'POST' }),
-  faceStatus: () => apiRequest('/api/auth/face-status'),
-  faceLogin: (handoffId) =>
-    apiRequest('/api/auth/face-login', {
-      method: 'POST',
-      body: { handoff_id: handoffId },
-    }),
+  startFaceScan: () => apiRequest('/api/auth/face-scan/start', { method: 'POST' }),
+  uploadFaceFrame: (frame, signal) =>
+    apiRequest('/api/auth/face-scan/frame', { method: 'POST', body: frame, signal }),
+  cancelFaceScan: () => apiRequest('/api/auth/face-scan/cancel', { method: 'POST' }),
 }
 
 export const healthApi = {

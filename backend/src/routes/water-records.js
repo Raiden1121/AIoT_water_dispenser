@@ -27,6 +27,7 @@ function serializeWaterRecord(row) {
     session_id: row.session_id,
     user_id: row.user_id,
     volume_ml: row.volume_ml,
+    measurement_status: row.measurement_status,
     pulses: row.pulses,
     started_at: row.started_at,
     ended_at: row.ended_at,
@@ -113,6 +114,14 @@ export function createHardwareWaterRouter({
       })
     }
 
+    const measurementStatus = body.measurement_status ?? 'unverified'
+    if (!['estimated', 'confirmed', 'unverified'].includes(measurementStatus)) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'measurement_status 必須為 estimated、confirmed 或 unverified',
+      })
+    }
+
     const pulses = body.pulses ?? 0
     if (!Number.isInteger(pulses) || pulses < 0) {
       return res.status(400).json({
@@ -157,7 +166,12 @@ export function createHardwareWaterRouter({
     if (existing) {
       const sameUser = existing.user_id === userRow.id
       const sameVolume = Math.abs(Number(existing.volume_ml) - volumeMl) < 0.01
-      if (sameUser && sameVolume) {
+      const sameStatus = existing.measurement_status === measurementStatus
+      const sameMeasurement = existing.pulses === pulses
+        && existing.started_at === started.iso
+        && existing.ended_at === ended.iso
+        && existing.stop_reason === stopReason
+      if (sameUser && sameVolume && sameStatus && sameMeasurement) {
         return res.status(200).json({
           idempotent: true,
           record: serializeWaterRecord(existing),
@@ -165,20 +179,21 @@ export function createHardwareWaterRouter({
       }
       return res.status(409).json({
         error: 'SESSION_CONFLICT',
-        message: `session_id=${sessionId} 已存在但對應使用者或水量不符`,
+        message: `session_id=${sessionId} 已存在但取水內容不符`,
       })
     }
 
     const createdAt = new Date(nowFn()).toISOString()
     const result = db.run(
       `INSERT INTO water_records (
-         session_id, user_id, volume_ml, pulses,
+         session_id, user_id, volume_ml, measurement_status, pulses,
          started_at, ended_at, stop_reason, created_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       sessionId,
       userRow.id,
       Math.round(volumeMl * 10) / 10,
+      measurementStatus,
       pulses,
       started.iso,
       ended.iso,

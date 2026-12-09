@@ -317,7 +317,7 @@ describe('Batch 4A Azure OpenAI analyze, guardrail chat, strict error handling, 
         headers: ctx.deviceHeaders,
         body: {
           session_id: 'ai-u2-1',
-          face_person_id: 2,
+          face_person_id: 7,
           volume_ml: 1888,
           started_at: '2026-12-08T02:00:00.000Z',
           ended_at: '2026-12-08T02:00:25.000Z',

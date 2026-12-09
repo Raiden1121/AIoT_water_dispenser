@@ -1,6 +1,6 @@
 # 小水滴（WaterDrop AIoT）API 契約規格書
 
-> 本文件定義 Node.js 後端（`backend/`）提供的 **13 支 HTTP REST API 端點**，涵蓋**硬體／韌體夥伴對接規範**、**瀏覽器前端與行動端認證流程**、資料驗證邊界、錯誤代碼以及 Python 呼叫範例。
+> 本文件定義 Node.js 後端（`backend/`）提供的 **網站與硬體 REST API 端點**，涵蓋**硬體／韌體夥伴對接規範**、**瀏覽器前端與行動端認證流程**、資料驗證邊界、錯誤代碼以及 Python 呼叫範例。
 
 ---
 
@@ -8,8 +8,8 @@
 
 | 項目 | 說明 |
 | --- | --- |
-| **Base URL** | 本機開發／樹莓派內部呼叫：`http://127.0.0.1:3001`<br>區網（筆電／手機同 Wi-Fi）：`http://<樹莓派區網IP>:3001` |
-| **資料格式** | 全數採用 `application/json; charset=utf-8` |
+| **Base URL** | 本機開發／樹莓派內部呼叫：`http://127.0.0.1:3001`<br>區網（筆電／手機同 Wi-Fi）：`https://<樹莓派區網IP>`（須信任 Pi 本機 CA） |
+| **資料格式** | 一般請求採用 `application/json; charset=utf-8`；臉部影格採用 `image/jpeg` |
 | **硬體保護認證** | Header 帶入 `X-Device-Token: <與 backend/.env 中 DEVICE_API_TOKEN 相同>`（預設 `waterdrop-local-device-token`） |
 | **使用者 Session 認證** | 登入成功後由後端簽發 HMAC-SHA256 `HttpOnly`、`SameSite=Lax` Cookie（名稱：`waterdrop_session`），所有 `/api/me/*` 皆嚴格綁定本人 `req.user.id`，**絕不信任請求內傳入的 `user_id`** |
 | **時間與時區** | 資料庫儲存與 API 時間欄位一律為 **ISO-8601 UTC**（例如 `2026-12-08T08:30:00.000Z`）；每日統計、4 時段分類與近 7 天圖表則於後端統一依 **台北時間（`Asia/Taipei`, UTC+8）** 換算 |
@@ -20,7 +20,7 @@
 | `face_person_id`（夥伴人臉庫 `people.id`） | 系統帳號 (`username`) | 顯示姓名 | 預設身體數值（可登入後修改） | 資料隔離說明 |
 | --- | --- | --- | --- | --- |
 | `1` | `rytsai` | 蔡瑞陽 | `174 cm` / `68 kg`（目標 `2,244 mL`） | 僅接收真實飲水機推播 |
-| `2` | `cychen` | 陳俊岳 | `176 cm` / `72 kg`（目標 `2,376 mL`） | 僅接收真實飲水機推播 |
+| `7` | `cychen` | 陳俊岳 | `176 cm` / `72 kg`（目標 `2,376 mL`） | 僅接收真實飲水機推播 |
 | `3` | `jmtsai` | 蔡仁懋 | `171 cm` / `64 kg`（目標 `2,112 mL`） | 僅接收真實飲水機推播 |
 | `NULL` | `demo` | 展示範例帳號 | `170 cm` / `65 kg`（目標 `2,145 mL`） | 內建滾動 7 天示範數據，不與硬體混用 |
 
@@ -28,7 +28,7 @@
 
 ## 2. 給硬體／韌體夥伴（`raspberry_pi/`）的對接端點
 
-軟體組與硬體組**各管各的資料庫**，樹莓派 Python 程式無需直接讀寫 `backend/data/water_app.sqlite3`，只需在以下兩個時間點發送本機 HTTP POST 請求即可：
+軟體組與硬體組**各管各的資料庫**，樹莓派 Python 程式無需直接讀寫 `backend/data/water_app.sqlite3`，出水結束時發送本機 HTTP POST 請求即可：
 
 ### 2.1 `POST /api/water-records` — 出水結束推播飲水事件
 
@@ -38,18 +38,19 @@
 | 欄位 | 型別 | 必填 | 驗證規則／說明 |
 | --- | --- | --- | --- |
 | `session_id` | `string` | 是 | 每次取水的唯一識別碼（建議 UUID v4，1–128 字元）。**相同 `session_id` 與相同內容重送會回傳 `200 idempotent: true` 不會重複計量** |
-| `face_person_id` | `integer` | 與 `user_id` 擇一 | 夥伴人臉庫對應之 `1` / `2` / `3`（正整數，優先使用此欄） |
+| `face_person_id` | `integer` | 與 `user_id` 擇一 | 夥伴人臉庫對應之 `1` / `3` / `7`（正整數，優先使用此欄） |
 | `user_id` | `integer` | 選填 | 僅當不方便帶 `face_person_id` 時使用 |
 | `volume_ml` | `number` | 是 | 本次出水量（`0` ～ `10000` mL，後端四捨五入至小數點後 1 位） |
 | `pulses` | `integer` | 選填 | YF-S401 流量計累積脈波數（非負整數，預設 `0`） |
 | `started_at` | `string` | 是 | 開始出水時間（ISO-8601 UTC） |
 | `ended_at` | `string` | 是 | 結束出水時間（ISO-8601 UTC，必須 `>= started_at`） |
 | `stop_reason` | `string` | 選填 | 停止原因（最長 64 字元，預設 `'completed'`；建議值：`level_reached` 滿水停泵、`cup_removed` 移杯停止、`timeout` 逾時停泵、`manual` 手動停止、`completed` 正常完成） |
+| `measurement_status` | `string` | 選填 | `estimated` 暫定係數、`confirmed` 已校正、`unverified` 未標記；舊客戶端省略時預設 `unverified`。回傳紀錄也包含此欄 |
 
 - **回應狀態碼**：
   - `201 Created`：`{ "idempotent": false, "record": { ... } }`
-  - `200 OK`：`{ "idempotent": true, "record": { ... } }`（相同 `session_id` 且同使用者／同水量重送）
-  - `409 Conflict`（`SESSION_CONFLICT`）：相同 `session_id` 但 `user_id` 或 `volume_ml` 與先前寫入不符
+  - `200 OK`：`{ "idempotent": true, "record": { ... } }`（相同 `session_id` 且完整取水內容相同）
+  - `409 Conflict`（`SESSION_CONFLICT`）：相同 `session_id` 但對應使用者或取水內容與先前寫入不符
   - `400 Bad Request`（`VALIDATION_ERROR`）：欄位缺失或超出範圍
   - `401 Unauthorized`（`INVALID_DEVICE_TOKEN`）：缺少或錯誤的 `X-Device-Token`
   - `404 Not Found`（`USER_NOT_FOUND`）：找不到對應 `face_person_id` 的組員
@@ -93,38 +94,9 @@ def report_water_dispense(
 
 ---
 
-### 2.2 `POST /api/auth/face-handoff` — 人臉辨識通過之短效登入交接
+### 2.2 手機／電腦鏡頭辨識登入
 
-當樹莓派透過 YuNet + SFace 穩定辨識出某位組員後，可選擇呼叫此 API 建立 **60 秒有效、僅限使用一次** 的登入交接憑證；同區網的筆電或手機只要停留在 `/login` 頁面，就會在 2 秒內自動顯示 **「以 ○○○ 身分一鍵登入」**。
-
-- **認證**：Header 必須帶 `X-Device-Token`
-- **請求 JSON**：`{ "face_person_id": 1, "confidence": 0.92 }`（`confidence` 選填，須介於 `0` 至 `1`）
-- **回應 `201 Created`**：
-  ```json
-  {
-    "handoff_id": 1,
-    "face_person_id": 1,
-    "display_name": "蔡瑞陽",
-    "expires_at": "2026-12-08T03:55:57.716Z",
-    "ttl_seconds": 60
-  }
-  ```
-- **常見錯誤**：`400 VALIDATION_ERROR`、`401 INVALID_DEVICE_TOKEN`、`404 FACE_PERSON_NOT_BOUND`
-- **Python 實作範例**：
-
-```python
-import requests
-
-def notify_face_handoff(face_person_id: int, confidence: float = 0.92) -> dict:
-    resp = requests.post(
-        "http://127.0.0.1:3001/api/auth/face-handoff",
-        headers={"X-Device-Token": "waterdrop-local-device-token"},
-        json={"face_person_id": int(face_person_id), "confidence": float(confidence)},
-        timeout=2,
-    )
-    resp.raise_for_status()
-    return resp.json()
-```
+飲水機相機的全域 `face-handoff` 交接已停用，避免另一台瀏覽器領取登入狀態。手機或電腦在自己的 `/login` 頁面開啟前鏡頭，將 JPEG 影格送至網站；Node 僅透過 Pi loopback 呼叫 Python YuNet／SFace 服務。影像不儲存，Python 只讀私人臉部庫，不開啟飲水機相機。
 
 ---
 
@@ -165,23 +137,20 @@ def notify_face_handoff(face_person_id: int, confidence: float = 0.92) -> dict:
 - **回應 `200 OK`**：回傳當前登入者公開資料（含自動換算後之 `effective_daily_goal_ml` 與 `goal_source`: `'custom' | 'weight_formula' | 'default'`）。
 - **錯誤**：未登入或 Cookie 無效回傳 `401 UNAUTHORIZED`。
 
-### 4.4 `GET /api/auth/face-status`（公開，供 `/login` 每 2 秒輪詢）
-- 若有未過期且尚未使用的交接紀錄：
-  ```json
-  {
-    "ready": true,
-    "handoff_id": 1,
-    "display_name": "蔡瑞陽",
-    "expires_at": "2026-12-08T03:55:57.716Z",
-    "remaining_seconds": 52
-  }
-  ```
-- 若目前無待領取的交接紀錄：回傳 `200 { "ready": false }`。
+### 4.4 `POST /api/auth/face-scan/start`（公開）
 
-### 4.5 `POST /api/auth/face-login`（公開，一次性領取交接）
-- **請求**：`{ "handoff_id": 1 }`（`handoff_id` 選填；未傳則嘗試領取最新一筆未過期交接）
-- **回應 `200 OK`**：以 `UPDATE ... WHERE consumed_at IS NULL AND expires_at > ?` 原子性標記已領取，簽發 `waterdrop_session` Cookie 並回傳 `{ "user": { ... } }`
-- **錯誤**：`409 FACE_HANDOFF_UNAVAILABLE`（已過期或已被領取）、`400 VALIDATION_ERROR`、`404 USER_NOT_FOUND`
+建立 30 秒的瀏覽器專屬辨識嘗試，回傳 `{ "expires_in_seconds": 30 }`，並設定 HttpOnly `waterdrop_face_scan` Cookie。每台瀏覽器只能用自己的 Cookie 送影格。
+
+### 4.5 `POST /api/auth/face-scan/frame`（需有效辨識嘗試）
+
+- **請求**：`Content-Type: image/jpeg`，原始 JPEG bytes，最大 512 KiB；最多 15 張影格。
+- **掃描中**：`{ "status": "scanning" }`；無臉、多人、Unknown 或身分改變會重置連續確認。
+- **辨識成功**：連續兩張影格辨識到同一位已綁定者後回傳 `{ "status": "authenticated", "user": { ... } }`，並於同一回應設定 `waterdrop_session` Cookie。
+- **錯誤**：`409 SCAN_EXPIRED`、`413`、`415 INVALID_IMAGE`、`429 SCAN_LIMIT`、`503 FACE_WORKER_UNAVAILABLE`。不接受客戶端傳入的 `face_person_id`。
+
+### 4.6 `POST /api/auth/face-scan/cancel`（公開）
+
+取消目前瀏覽器辨識，回傳 `{ "ok": true }`。舊 `face-status`／`face-login`／`face-handoff` 均回傳 `404`。
 
 ---
 
@@ -206,6 +175,7 @@ def notify_face_handoff(face_person_id: int, confidence: float = 0.92) -> dict:
       "date": "2026-12-08",
       "total_ml": 1360,
       "count": 4,
+      "estimated_count": 0,
       "goal_ml": 2145,
       "completion_pct": 63,
       "remaining_ml": 785,
@@ -223,6 +193,7 @@ def notify_face_handoff(face_person_id: int, confidence: float = 0.92) -> dict:
     "summary_7d": {
       "total_ml": 14180,
       "total_count": 38,
+      "estimated_count": 0,
       "avg_daily_ml": 2026,
       "avg_per_dispense_ml": 373,
       "days_met_goal": 4,
@@ -234,7 +205,7 @@ def notify_face_handoff(face_person_id: int, confidence: float = 0.92) -> dict:
 
 ### 5.3 `GET /api/me/water-records?limit=20&offset=0`
 - **Query**：`limit`（`1` ～ `100`，預設 `20`）、`offset`（`>= 0`，預設 `0`）
-- **回應 `200 OK`**：`{ "items": [...], "total": 39, "limit": 8, "offset": 0, "has_more": true }`（依 `started_at DESC, id DESC` 排序，每筆含 `duration_seconds` 與 `stop_reason`）
+- **回應 `200 OK`**：`{ "items": [...], "total": 39, "limit": 8, "offset": 0, "has_more": true }`（依 `started_at DESC, id DESC` 排序，每筆含 `duration_seconds`、`stop_reason` 與 `measurement_status`）
 
 ---
 

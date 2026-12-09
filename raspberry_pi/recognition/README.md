@@ -1,6 +1,6 @@
 # 人臉辨識工具
 
-本目錄目前有一套**本機 YuNet + SFace 測試工具**：照片註冊、單張照片辨識，以及使用攝影機的即時辨識。模型在本機 CPU 執行，不呼叫雲端服務。即時程式不會儲存相機照片或影片，也不會控制水泵、API 或網站；在選用 PIR／流量模式時會讀取對應 GPIO。
+本目錄目前有一套**本機 YuNet + SFace 測試工具**：照片註冊、單張照片辨識，以及使用攝影機的即時辨識。模型在本機 CPU 執行，不呼叫雲端服務。即時程式不會儲存相機照片或影片，也不會控制水泵；在選用 PIR／流量模式時會讀取對應 GPIO。一般取水模式可將完成的 mL 紀錄排入本機佇列，再送至後端 API。
 
 這套工具使用 `data/faces_sface.sqlite3` 的現有資料格式；即時程式以唯讀模式載入 `people` 和 `face_embeddings`，不建立或改寫資料庫。資料庫和 `photos/` 含有私人臉部資料，請留在本機，不要提交到公開版本庫。
 
@@ -51,7 +51,7 @@ python raspberry_pi/recognition/live_recognize.py --camera 0
 
 將下列檔案放到 Pi 的同一個 `raspberry_pi/recognition/` 目錄結構：
 
-- `live_recognize.py`、`lcd_display.py`、`pir_wake.py`、`recognition_handoff.py`、`flow_measurement.py`、`flow_pulse.py`、`measure_flow_pulses.py`、`face_photo_utils.py`、`face_store.py`、`identity.py`
+- `live_recognize.py`、`lcd_display.py`、`pir_wake.py`、`recognition_handoff.py`、`flow_measurement.py`、`flow_idle.py`、`flow_pulse.py`、`water_reporter.py`、`measure_flow_pulses.py`、`face_photo_utils.py`、`face_store.py`、`identity.py`
 - `assets/standby_240x320.png`（PIR＋LCD 模式的白底待機畫面；`assets/standby_240x320.svg` 是可編輯來源，Pi 執行時不讀取）
 - `assets/flow_240x320.png`（裝水量畫面；SVG 為可編輯來源）
 - `models/face_detection_yunet_2023mar.onnx`
@@ -134,9 +134,11 @@ sudo systemctl disable aiot-standby.service
 
 服務定義在 `systemd/aiot-recognition.service`。它以 `user` 身分執行同一支程式，開機接手待機圖，PIR 觸發才開啟 USB Cam。穩定辨識一位已註冊者後釋放相機、暫停 PIR 喚醒，以 YF-S401 的本次脈波差更新流量畫面。水泵仍由另一台裝置處理，本程式不控制它。
 
-目前沒有實測脈波係數。開機 unit 暫用 `--flow-raw-gpio 5`：辨識成功後顯示本次脈波數與 `NOT CALIBRATED`，**不顯示 mL**；這可先驗證 PIR、相機交接與流量訊號。取得量杯／秤的實測校正資料後，建立 `flow.toml`，將 unit 的 `--flow-raw-gpio 5` 換成 `--flow-config /home/user/workspace/aiot-recognition/flow.toml`，再驗證 mL 誤差。PIR OUT 對 GND 的最高電壓仍未量測，先前無人時 GPIO27 曾持續讀高；YF-S401 的候選接線是 GPIO5／Pin 29 經兩顆 10 kΩ 分壓，實際接點與 Pi 端電位也未確認。執行服務不代表電氣相容性已通過。
+2026-12-08 的量杯紀錄見 [`docs/calibration.md`](../../docs/calibration.md)：前三次合併得到暫定係數 `4611.666666666667 脈波/L`，第四次獨立樣本的估計誤差為 +4.52%。開機 unit 使用 `--flow-estimate-config /home/user/workspace/aiot-recognition/flow.toml`；辨識交接後 LCD 顯示人臉資料庫姓名（Raiden／Maoz／Chris）、「裝水量」與本次 mL，Mac 可追蹤服務 journal 看同一個 mL 值。姓名在交接時固定，20 秒無新脈波返回待機後清除。數值仍是暫定估算，journal 與後端紀錄維持「估計」標記，`calibration_confirmed` 必須保持 `false`；正式校正通過後才切換 `--flow-config`。YF-S401 的實際子型號、量杯精度與有效量程仍需核對。PIR OUT 對 GND 的最高電壓仍未量測，先前無人時 GPIO27 曾持續讀高；YF-S401 經 GPIO5／Pin 29 的 Pi 端電位由使用者量測確認不超過 3.3V。執行服務不代表其他未量測的電氣條件已通過。
 
-Pi unit **不使用** `--pir-arm-low-seconds`（等同 0）：待機時只要 GPIO27 為高電位就立即開相機，包括服務剛啟動或流量畫面剛回到待機。2026-12-08 實測這顆 PIR 在人離開後仍連續高位 80 秒以上，先前設定的「先連續低位 3 秒才接受新高位」因此讓站在機台前的人一直看到待機圖，PIR 拉高後要等很久才開相機；同一份紀錄中，一旦閘門解除，高位出現後 1 ms 內即開相機。代價是：人仍站在機台前時，流量畫面回待機後會立刻重新辨識；PIR 殘留高位時相機會開著顯示 `No face`，直到 PIR 回低再過 30 秒。若要縮短殘留高位，將 PIR 板上的延遲（Tx）旋鈕逆時針轉到最小。仍需舊行為時可在 unit 加回 `--pir-arm-low-seconds 3`。Pi unit 另設定 `--recognized-hold-seconds 3`：同一位已註冊者經兩次有效比對後，保持單人臉 3 秒才交接至流量畫面。若無人時 PIR 仍產生新的高位，仍會喚醒相機，需從感測器延遲／靈敏度、安裝方向與接線找原因。
+Pi unit 設定 `--pir-arm-low-seconds 1`：服務啟動或流量畫面回到待機後先顯示待機圖；PIR 須先連續低位 1 秒，之後新的高位才開相機，不把殘留高位當成新的偵測。2026-12-08 PIR 鎖上機體後實測：每次觸發後高位約 123 秒，回低後約 2.6–4 秒就可能再次觸發；舊值 3 秒會漏掉 2.6 秒的低位空檔，讓站在機台前的人一直停在待機圖，因此改為 1 秒。若拿掉此參數（等同 0），待機時只要高位就開相機，人仍在機台前時，流量畫面一結束就會立刻重新辨識。因 PIR 高位約 123 秒，人持續站在機台前時，流量畫面回待機後最久約 2 分鐘才等到下一次觸發；將 PIR 板上的延遲（Tx）旋鈕逆時針轉到最小可縮短這段等待。
+
+Pi unit 也設定 `--no-face-standby-seconds 118`：PIR 偵測角度較廣，側邊經過的人也會觸發。PIR 開相機後若連續 118 秒沒偵測到任何人臉（已註冊與否皆算；每看到一次臉就重新計時），程式釋放相機、顯示待機圖，並在 journal 記錄 `[待機] 118 秒未偵測到人臉`；之後須等 PIR 連續低位 1 秒再重新觸發才會開相機，不會因殘留高位立即重開。118 秒依這顆 PIR 的實測時間挑選：觸發後高位約 123.7 秒、回低後約 2.6 秒不能再觸發，相機開啟到第一張影格約 0.6–3.7 秒；因此回待機後約 5–8 秒就能再由 PIR 開相機。若調整 PIR 延遲（Tx）旋鈕，需重新量測並調整此秒數。此參數須搭配大於 0 的 `--pir-arm-low-seconds`。Pi unit 另設定 `--recognized-hold-seconds 3`：同一位已註冊者經兩次有效比對後，保持單人臉 3 秒才交接至流量畫面。若無人時 PIR 仍產生新的高位，仍會喚醒相機，需從感測器延遲／靈敏度、安裝方向與接線找原因。
 
 完成電氣量測後，先跑只顯示原始脈波的診斷指令；它不換算 mL，也不操作泵：
 
@@ -145,14 +147,22 @@ cd ~/workspace/aiot-recognition
 python3 measure_flow_pulses.py --gpio 5
 ```
 
-依 [YF-S401 校正程序](../../docs/calibration-protocol.md) 使用實際水路與量杯／秤，記錄多個流量點的校正及獨立驗證樣本。**不能把測試用的 500 pulses/L 或通用網路係數填入真機。** 使用 `flow.example.toml` 作格式範例，在 Pi 的同目錄建立不提交的 `flow.toml`，填入實測 `pulses_per_liter` 並將 `calibration_confirmed` 改成 `true`。設定缺失、未校正或係數無效時，程式會拒絕啟動 mL 模式。
+依 [YF-S401 校正程序](../../docs/calibration-protocol.md) 繼續記錄實際水路、量杯／秤與獨立驗證樣本。**不能把測試用的 500 pulses/L 或通用網路係數填入真機。** 使用 `flow.example.toml` 作格式範例，在 Pi 的同目錄建立不提交的 `flow.toml`，填入本件暫定係數 `4611.666666666667`，並保持 `calibration_confirmed = false`。`--flow-estimate-config` 只接受明確標為未確認的係數；LCD 標題為「裝水量」，log 與後端紀錄仍標示「估計」。`--flow-config` 只接受正式確認的係數。設定缺失或係數無效時，程式拒絕啟動 mL 模式。
 
 ```bash
-# 目前 unit 為未校正脈波模式；改為 --flow-config 後才會顯示 mL：
+# 目前 unit 為估計 mL 模式；服務啟動前須先建立 flow.toml：
 sudo systemctl enable --now aiot-recognition.service
 systemctl status aiot-recognition.service --no-pager
 journalctl -u aiot-recognition.service -n 80 --no-pager
 ```
+
+在 Mac 終端機追蹤新的 mL 輸出（不另開 GPIO 計數程式）：
+
+```bash
+ssh -tt user@rpi-final.local 'journalctl -fu aiot-recognition.service -n 0 -o cat'
+```
+
+辨識交接後會先印 `0 mL`，有新裝水量時約每秒印一次，結束時計入最後讀值。按 `Ctrl+C` 只停止 Mac 的 log 追蹤，不會停止 Pi 服務。
 
 若要手動前景測試，先 `sudo systemctl stop aiot-recognition.service`，避免兩份程序同時佔用 LCD 或相機。服務管理與模擬出水結束：
 
@@ -163,7 +173,13 @@ sudo systemctl disable --now aiot-recognition.service
 sudo systemctl kill -s USR1 aiot-recognition.service
 ```
 
-流量模式下，從辨識交接開始計時；連續 60 秒沒有新的流量計脈波，程式會清除本次計量並回到 PIR 待機。每個新增脈波都會重新計時；讀到相同累積值不延後待機。此規則適用目前的未校正 `PULSES` 與日後校正的 mL 模式；雜訊脈波也可能延後待機，不能只靠計時判定實際出水。`SIGUSR1` 仍可在流量畫面提前返回待機，且不操作水泵。流量讀值異常時畫面顯示 `Flow error`，不再顯示有效 mL，也不因 60 秒逾時自動清除錯誤；排除原因後人工重啟服務。若 USB Cam 未插上或讀影格失敗，程式會顯示 `Camera error` 並留下 journal 訊息；請確認裝置別名仍存在，檢查其他程序是否占用相機，再重啟服務。長時間連續錯誤會被 systemd 啟動頻率限制暫停，排除原因後可執行 `sudo systemctl reset-failed aiot-recognition.service` 與 `sudo systemctl start aiot-recognition.service`。
+流量模式下，從辨識交接開始計時；連續 20 秒沒有新的流量計脈波，程式會結束本次計量並回到 PIR 待機。每個新增脈波都會重新計時；讀到相同累積值不延後待機。此規則適用原始脈波、估計 mL 與正式校正 mL 模式；雜訊脈波也可能延後待機，不能只靠計時判定實際出水。`SIGUSR1` 仍可在流量畫面提前返回待機，且不操作水泵。流量讀值異常時畫面顯示 `Flow error`，不再顯示有效 mL，也不因 20 秒逾時自動清除錯誤；排除原因後人工重啟服務。若 USB Cam 未插上或讀影格失敗，程式會顯示 `Camera error` 並留下 journal 訊息；請確認裝置別名仍存在，檢查其他程序是否占用相機，再重啟服務。長時間連續錯誤會被 systemd 啟動頻率限制暫停，排除原因後可執行 `sudo systemctl reset-failed aiot-recognition.service` 與 `sudo systemctl start aiot-recognition.service`。
+
+### 一般取水紀錄上傳
+
+服務以 `--water-report-config water-report.toml` 讀取私有設定，格式見 `water-report.example.toml`。`mode = "normal"` 時，辨識成功後將 `people.id` 固定為本次 `face_person_id`：1 → `rytsai`、3 → `jmtsai`、7 → `cychen`，由後端依帳號綁定寫入本人資料；沒有有效脈波不建立紀錄。最後脈波後 20 秒，先將固定 `session_id`、mL、脈波與 UTC 時間存進本機 SQLite 待送佇列，再由背景執行緒 POST loopback API。網路暫斷會重試，重啟後補送；永久 4xx 錯誤保留供排查。暫定係數的紀錄標成「估計」，網站統計也會提示。
+
+建立 `water-report.token`（內容需與後端 `DEVICE_API_TOKEN` 相同）及 `water-report.toml` 時，檔案權限設為 `600`，不要提交到 Git。校正／清洗測試時將 `mode` 改為 `off` 並在完全停水後重啟服務，測試不會新增個人飲水紀錄。恢復一般取水時改回 `normal`，待送紀錄會繼續補送。可用 `journalctl -fu aiot-recognition.service -o cat` 查看 `已排入待送佇列` 與 `delivered`；實際帳號紀錄以後端 SQLite 和網站查詢為準。
 
 ### PIR 感測到移動後才啟動辨識
 
@@ -184,12 +200,13 @@ cd ~/workspace/aiot-recognition
 python3 live_recognize.py \
   --camera-backend picamera2 --camera 0 --lcd \
   --width 640 --height 480 \
-  --pir-gpio 27 --pir-hold-seconds 30 --recognized-hold-seconds 3
+  --pir-gpio 27 --pir-hold-seconds 30 --pir-arm-low-seconds 1 \
+  --no-face-standby-seconds 118 --recognized-hold-seconds 3
 ```
 
-待機時 LCD 顯示白底「小水滴／AIoT Smart Dispenser／STANDBY / 待機中」畫面，相機不開啟。PIR 輸出高電位時開相機並顯示即時人臉框／姓名。相同單臉、相同 `people.id` 經兩次有效比對後，若再維持 Pi 服務設定的 3 秒且期間沒有無臉、多人、Unknown 或換人，程式會清除即時身分觀測、釋放相機。**未帶流量參數的舊展示模式**此時顯示 `Waiting for water stop`；帶 `--flow-raw-gpio` 顯示未校正的脈波數；帶有效 `--flow-config` 才顯示本次裝水量 mL。交接後即使 PIR 持續高電位也不會重新開相機。若一直未辨識成功，則仍於 PIR 回到低電位後保持 30 秒才關相機；板上延遲旋鈕會影響這段時間的起點。
+待機時 LCD 顯示白底「小水滴／AIoT Smart Dispenser／STANDBY / 待機中」畫面，相機不開啟。PIR 輸出高電位時開相機並顯示即時人臉框／姓名。相同單臉、相同 `people.id` 經兩次有效比對後，若再維持 Pi 服務設定的 3 秒且期間沒有無臉、多人、Unknown 或換人，程式會清除即時身分觀測、釋放相機。**未帶流量參數的舊展示模式**此時顯示 `Waiting for water stop`；帶 `--flow-raw-gpio` 顯示姓名及脈波數；帶 `--flow-estimate-config` 顯示姓名及暫定 mL；帶有效 `--flow-config` 顯示姓名及正式校正 mL。LCD 的 mL 畫面標題都為「裝水量」。交接後即使 PIR 持續高電位也不會重新開相機。若一直未辨識成功，則仍於 PIR 回到低電位後保持 30 秒才關相機；板上延遲旋鈕會影響這段時間的起點。帶 `--no-face-standby-seconds 118` 時，連續 118 秒沒有任何人臉就關相機回待機。
 
-出水控制尚未整合到本機。展示時可在**另一個連到 Pi 的 SSH 終端**執行 `sudo systemctl kill -s USR1 aiot-recognition.service`，提前結束本次流量畫面；無流量參數的舊展示模式仍須手動送出此訊號。只有進入 `Waiting for water stop` 或流量畫面後送出的命令有效。返回待機後，若 GPIO27 仍為高電位，Pi unit 會立即重新開相機辨識。這個命令不會啟動或停止水泵。按 Ctrl+C 可停止並清理資源；PIR 或相機讀取故障會顯示錯誤並退出。
+出水控制尚未整合到本機。展示時可在**另一個連到 Pi 的 SSH 終端**執行 `sudo systemctl kill -s USR1 aiot-recognition.service`，提前結束本次流量畫面；無流量參數的舊展示模式仍須手動送出此訊號。只有進入 `Waiting for water stop` 或流量畫面後送出的命令有效。返回待機後，Pi unit 須先看到 GPIO27 連續低位 1 秒，才會接受下一次高位喚醒；持續高位不會立即重新開相機。這個命令不會啟動或停止水泵。按 Ctrl+C 可停止並清理資源；PIR 或相機讀取故障會顯示錯誤並退出。
 
 未加 `--pir-gpio` 時仍是原本的持續辨識模式。PIR 待機及辨識完成後的等待可降低相機負載；若 PIR 長時間保持觸發且一直沒有有效辨識，相機仍會持續運作，須觀察 Pi 溫度。
 

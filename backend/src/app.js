@@ -6,6 +6,8 @@ import { createRequireAuth } from './middleware/auth.js'
 import { createRequireDeviceToken } from './middleware/device-auth.js'
 import { createAiRouter } from './routes/ai.js'
 import { createAuthRouter } from './routes/auth.js'
+import { createFaceScanRouter } from './routes/face-scan.js'
+import { recognizeFaceFrame } from './services/face-login-service.js'
 import { createHealthRouter } from './routes/health.js'
 import { createProfileRouter } from './routes/profile.js'
 import { createStatsRouter } from './routes/stats.js'
@@ -26,10 +28,13 @@ export function createApp({
   aiService,
   aiClientFactory,
   frontendDistDir,
+  recognizeFrame = recognizeFaceFrame,
 }) {
   const app = express()
 
   app.disable('x-powered-by')
+  // Only the local Caddy proxy may supply the original LAN client address.
+  app.set('trust proxy', 'loopback')
   app.use(express.json({ limit: '128kb' }))
   app.use(cookieParser())
 
@@ -50,8 +55,9 @@ export function createApp({
   app.use('/api', createHealthRouter({ config, db, frontendDistReady: hasBuiltFrontend }))
   app.use(
     '/api/auth',
-    createAuthRouter({ config, db, requireAuth, requireDeviceToken, nowFn }),
+    createAuthRouter({ config, db, requireAuth, nowFn }),
   )
+  app.use('/api/auth/face-scan', createFaceScanRouter({ config, db, nowFn, recognizeFrame }))
   app.use('/api/me', createProfileRouter({ db, requireAuth, nowFn }))
   app.use('/api/me', createUserWaterRecordsRouter({ db, requireAuth }))
   app.use('/api/me', createStatsRouter({ db, requireAuth, nowFn }))

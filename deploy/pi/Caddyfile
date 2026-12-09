@@ -1,0 +1,4 @@
+https://172.20.10.14 {
+    tls internal
+    reverse_proxy 127.0.0.1:3001
+}

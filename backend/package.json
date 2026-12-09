@@ -17,7 +17,6 @@
     "mock:seed-7days": "node scripts/mock-hardware-push.js --seed-7days",
     "mock:clean-members": "node scripts/clean-mock-members.js",
     "mock:dispense": "node scripts/mock-hardware-push.js --single --face 1 --ml 250",
-    "mock:face": "node scripts/mock-hardware-push.js --face-handoff 1",
     "test": "vitest run",
     "test:watch": "vitest"
   },

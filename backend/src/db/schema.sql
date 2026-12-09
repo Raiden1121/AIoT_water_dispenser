@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS water_records (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     volume_ml REAL NOT NULL
         CHECK (volume_ml >= 0 AND volume_ml <= 10000),
+    measurement_status TEXT NOT NULL DEFAULT 'unverified'
+        CHECK (measurement_status IN ('estimated', 'confirmed', 'unverified')),
     pulses INTEGER NOT NULL DEFAULT 0
         CHECK (pulses >= 0),
     started_at TEXT NOT NULL,
