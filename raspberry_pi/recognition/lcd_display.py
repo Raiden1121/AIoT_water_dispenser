@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Sequence
 import math
+from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
@@ -55,6 +56,45 @@ def _draw_flow_person_name(view: np.ndarray, person_name: str | None, baseline: 
                 font, scale, (229, 142, 22), 2, cv2.LINE_AA)
 
 
+def _dashboard_qr(url: str | None) -> np.ndarray | None:
+    """Build a monochrome QR with its required quiet zone, or disable it safely."""
+    if not isinstance(url, str) or url != url.strip():
+        return None
+    try:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https" or not parsed.hostname or parsed.path != "/dashboard"
+            or parsed.username or parsed.password or parsed.query or parsed.fragment
+        ):
+            return None
+        params = cv2.QRCodeEncoder_Params()
+        params.correction_level = cv2.QRCodeEncoder_CORRECT_LEVEL_M
+        modules = cv2.QRCodeEncoder_create(params).encode(url)
+        if modules.ndim != 2 or modules.shape[0] != modules.shape[1]:
+            return None
+        dark_y, dark_x = np.where(modules < 128)
+        if not len(dark_x):
+            return None
+        quiet_zone = min(
+            int(dark_x.min()), int(dark_y.min()),
+            modules.shape[0] - 1 - int(dark_x.max()),
+            modules.shape[0] - 1 - int(dark_y.max()),
+        )
+        missing_border = max(0, 4 - quiet_zone)
+        if missing_border:
+            modules = cv2.copyMakeBorder(
+                modules, missing_border, missing_border, missing_border, missing_border,
+                cv2.BORDER_CONSTANT, value=255,
+            )
+        pixels_per_module = 148 // modules.shape[0]
+        if pixels_per_module < 2:
+            return None
+        size = modules.shape[0] * pixels_per_module
+        return cv2.cvtColor(cv2.resize(modules, (size, size), interpolation=cv2.INTER_NEAREST), cv2.COLOR_GRAY2BGR)
+    except (cv2.error, RuntimeError, ValueError, AttributeError):
+        return None
+
+
 class LcdDisplay:
     """One owner of the known fb_st7789v RGB565 framebuffer."""
 
@@ -67,6 +107,7 @@ class LcdDisplay:
         standby_asset_path: str | Path | None = None,
         flow_asset_path: str | Path | None = None,
         estimated_flow_asset_path: str | Path | None = None,
+        dashboard_url: str | None = None,
     ) -> None:
         sysfs = Path(sysfs_path)
         name = (sysfs / "name").read_text().strip()
@@ -96,6 +137,11 @@ class LcdDisplay:
             else Path(__file__).resolve().parent / "assets" / "flow_estimated_240x320.png"
         )
         self._estimated_flow_background: np.ndarray | None = None
+        self._complete_asset_path = Path(__file__).resolve().parent / "assets" / "flow_complete_240x320.png"
+        self._standby_qr_asset_path = Path(__file__).resolve().parent / "assets" / "standby_qr_240x320.png"
+        self._complete_background: np.ndarray | None = None
+        self._standby_qr_background: np.ndarray | None = None
+        self._dashboard_qr = _dashboard_qr(dashboard_url)
         self._fb = open(fb_path, "wb", buffering=0)
         try:
             with open(tty_path, "wb", buffering=0) as tty:
@@ -177,6 +223,65 @@ class LcdDisplay:
         written = self._fb.write(self._standby_bytes)
         if written != LCD_WIDTH * LCD_HEIGHT * 2:
             raise OSError(f"LCD 待機圖寫入不足：{written} bytes")
+
+    @property
+    def has_dashboard_qr(self) -> bool:
+        return self._dashboard_qr is not None
+
+    @staticmethod
+    def _read_background(path: Path) -> np.ndarray:
+        if not path.is_file():
+            raise FileNotFoundError(f"找不到 LCD 畫面：{path}")
+        frame = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if frame is None or frame.shape != (LCD_HEIGHT, LCD_WIDTH, 3):
+            raise ValueError(f"LCD 畫面必須是 240x320：{path}")
+        return frame
+
+    def _write_card(self, view: np.ndarray) -> None:
+        self._fb.seek(0)
+        written = self._fb.write(encode_st7789v_rgb565(cv2.rotate(view, cv2.ROTATE_180)))
+        if written != LCD_WIDTH * LCD_HEIGHT * 2:
+            raise OSError(f"LCD 畫面寫入不足：{written} bytes")
+
+    def show_flow_completion(self, volume_ml: float, *, person_name: str | None = None) -> None:
+        """Show the completed person's volume and a generic website QR if available."""
+        if (
+            isinstance(volume_ml, bool) or not isinstance(volume_ml, (int, float))
+            or not math.isfinite(volume_ml) or volume_ml < 0
+        ):
+            raise ValueError("裝水量必須是非負有限數值")
+        if self._complete_background is None:
+            self._complete_background = self._read_background(self._complete_asset_path)
+        view = self._complete_background.copy()
+        _draw_flow_person_name(view, person_name, 37)
+        label = f"{round(volume_ml)} mL"
+        scale = 0.95
+        while cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0] > 125:
+            scale *= 0.9
+        cv2.putText(view, label, (108, 79), cv2.FONT_HERSHEY_SIMPLEX,
+                    scale, (74, 66, 28), 2, cv2.LINE_AA)
+        if self._dashboard_qr is not None:
+            size = self._dashboard_qr.shape[0]
+            left = (LCD_WIDTH - size) // 2
+            view[140:140 + size, left:left + size] = self._dashboard_qr
+        else:
+            cv2.rectangle(view, (0, 96), (239, 319), (255, 255, 255), -1)
+            cv2.putText(view, "QR unavailable", (28, 190), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6, (74, 66, 28), 1, cv2.LINE_AA)
+        self._write_card(view)
+
+    def show_standby_qr(self) -> None:
+        """Show the website QR without carrying any previous person's details."""
+        if self._dashboard_qr is None:
+            self.show_standby()
+            return
+        if self._standby_qr_background is None:
+            self._standby_qr_background = self._read_background(self._standby_qr_asset_path)
+        view = self._standby_qr_background.copy()
+        size = self._dashboard_qr.shape[0]
+        left = (LCD_WIDTH - size) // 2
+        view[100:100 + size, left:left + size] = self._dashboard_qr
+        self._write_card(view)
 
     def show_flow_volume(
         self, volume_ml: float, *, estimated: bool = False, person_name: str | None = None,

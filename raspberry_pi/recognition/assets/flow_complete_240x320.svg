@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320">
+  <title>取水完成與網站 QR 背景</title>
+  <rect width="240" height="320" fill="#ffffff"/>
+  <text x="43" y="80" font-family="Heiti TC, sans-serif" font-size="23" font-weight="bold" fill="#173c58">已裝</text>
+  <text x="120" y="121" text-anchor="middle" font-family="Heiti TC, sans-serif" font-size="17" font-weight="bold" fill="#173c58">掃碼追蹤喝水量</text>
+  <text x="120" y="312" text-anchor="middle" font-family="Heiti TC, sans-serif" font-size="13" fill="#607b8b">同一 Wi-Fi 開啟網站</text>
+</svg>

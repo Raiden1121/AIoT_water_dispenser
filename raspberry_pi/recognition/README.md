@@ -134,7 +134,11 @@ sudo systemctl disable aiot-standby.service
 
 服務定義在 `systemd/aiot-recognition.service`。它以 `user` 身分執行同一支程式，開機接手待機圖，PIR 觸發才開啟 USB Cam。穩定辨識一位已註冊者後釋放相機、暫停 PIR 喚醒，以 YF-S401 的本次脈波差更新流量畫面。水泵仍由另一台裝置處理，本程式不控制它。
 
-2026-12-08 的量杯紀錄見 [`docs/calibration.md`](../../docs/calibration.md)：前三次合併得到暫定係數 `4611.666666666667 脈波/L`，第四次獨立樣本的估計誤差為 +4.52%。開機 unit 使用 `--flow-estimate-config /home/user/workspace/aiot-recognition/flow.toml`；辨識交接後 LCD 顯示人臉資料庫姓名（Raiden／Maoz／Chris）、「裝水量」與本次 mL，Mac 可追蹤服務 journal 看同一個 mL 值。姓名在交接時固定，20 秒無新脈波返回待機後清除。數值仍是暫定估算，journal 與後端紀錄維持「估計」標記，`calibration_confirmed` 必須保持 `false`；正式校正通過後才切換 `--flow-config`。YF-S401 的實際子型號、量杯精度與有效量程仍需核對。PIR OUT 對 GND 的最高電壓仍未量測，先前無人時 GPIO27 曾持續讀高；YF-S401 經 GPIO5／Pin 29 的 Pi 端電位由使用者量測確認不超過 3.3V。執行服務不代表其他未量測的電氣條件已通過。
+Pi 未裝散熱風扇時，辨識服務使用 `--max-recognition-fps 8`，把相機開啟期間的影格處理速率限制在每秒最多 8 張；待機和裝水畫面的計時不受此參數影響。此設定降低辨識時的 CPU 負載，但 LCD 全白仍須以實體畫面及溫度觀察確認是否復發。
+
+2026-12-08 的量杯紀錄見 [`docs/calibration.md`](../../docs/calibration.md)：前三次合併得到暫定係數 `4611.666666666667 脈波/L`，第四次獨立樣本的估計誤差為 +4.52%。開機 unit 使用 `--flow-estimate-config /home/user/workspace/aiot-recognition/flow.toml`；辨識交接後 LCD 顯示人臉資料庫姓名（Raiden／Maoz／Chris）、「裝水量」與本次 mL，Mac 可追蹤服務 journal 看同一個 mL 值。姓名在交接時固定，本次有水流時最後一個脈波後 7 秒結算；無脈波時仍等 20 秒再返回待機。數值仍是暫定估算，journal 與後端紀錄維持「估計」標記，`calibration_confirmed` 必須保持 `false`；正式校正通過後才切換 `--flow-config`。YF-S401 的實際子型號、量杯精度與有效量程仍需核對。PIR OUT 對 GND 的最高電壓仍未量測，先前無人時 GPIO27 曾持續讀高；YF-S401 經 GPIO5／Pin 29 的 Pi 端電位由使用者量測確認不超過 3.3V。執行服務不代表其他未量測的電氣條件已通過。
+
+有水流的 mL 取水在停流 7 秒後固定水量，若一般上傳模式開啟則排入現有後端佇列；LCD 顯示「姓名／已裝 XX mL／掃碼追蹤喝水量」與 QR 15 秒，再回到水滴待機圖。之後水滴圖 10 秒、通用網站 QR 10 秒輪播。待機任一畫面遇到符合原有低位布防規則的 PIR 新觸發，立即顯示辨識啟動畫面並開鏡頭。停流 7 秒後又出水，不會補入剛結束的紀錄；原始脈波診斷模式仍等 20 秒，沒有 mL 完成畫面。QR 只含同 Wi-Fi 上 `https://172.20.10.14/dashboard` 的通用連結，不含個人資料或登入憑證；手機須登入自己的帳號，並信任 Caddy 的本地 CA 憑證。Pi IP 改變時，須同步修改 Caddy 與 unit 的 `--dashboard-url`。畫面顯示水量不表示資料庫已即時寫入，網站紀錄可能要稍後才出現；上傳模式 `off` 不會新增網站紀錄。
 
 Pi unit 設定 `--pir-arm-low-seconds 1`：服務啟動或流量畫面回到待機後先顯示待機圖；PIR 須先連續低位 1 秒，之後新的高位才開相機，不把殘留高位當成新的偵測。2026-12-08 PIR 鎖上機體後實測：每次觸發後高位約 123 秒，回低後約 2.6–4 秒就可能再次觸發；舊值 3 秒會漏掉 2.6 秒的低位空檔，讓站在機台前的人一直停在待機圖，因此改為 1 秒。若拿掉此參數（等同 0），待機時只要高位就開相機，人仍在機台前時，流量畫面一結束就會立刻重新辨識。因 PIR 高位約 123 秒，人持續站在機台前時，流量畫面回待機後最久約 2 分鐘才等到下一次觸發；將 PIR 板上的延遲（Tx）旋鈕逆時針轉到最小可縮短這段等待。
 
@@ -173,11 +177,11 @@ sudo systemctl disable --now aiot-recognition.service
 sudo systemctl kill -s USR1 aiot-recognition.service
 ```
 
-流量模式下，從辨識交接開始計時；連續 20 秒沒有新的流量計脈波，程式會結束本次計量並回到 PIR 待機。每個新增脈波都會重新計時；讀到相同累積值不延後待機。此規則適用原始脈波、估計 mL 與正式校正 mL 模式；雜訊脈波也可能延後待機，不能只靠計時判定實際出水。`SIGUSR1` 仍可在流量畫面提前返回待機，且不操作水泵。流量讀值異常時畫面顯示 `Flow error`，不再顯示有效 mL，也不因 20 秒逾時自動清除錯誤；排除原因後人工重啟服務。若 USB Cam 未插上或讀影格失敗，程式會顯示 `Camera error` 並留下 journal 訊息；請確認裝置別名仍存在，檢查其他程序是否占用相機，再重啟服務。長時間連續錯誤會被 systemd 啟動頻率限制暫停，排除原因後可執行 `sudo systemctl reset-failed aiot-recognition.service` 與 `sudo systemctl start aiot-recognition.service`。
+流量模式下，從辨識交接開始計時；mL 模式有脈波時，最後脈波後連續 7 秒沒有新脈波就結算本次水量，顯示完成 QR 15 秒，再回到 PIR 待機輪播。完全沒有脈波的 mL 流程及原始脈波診斷模式仍等 20 秒後回待機。每個新增脈波都會重新計時；讀到相同累積值不延後待機。雜訊脈波也可能延後待機，不能只靠計時判定實際出水。`SIGUSR1` 仍可在流量畫面提前返回待機，且不操作水泵。流量讀值異常時畫面顯示 `Flow error`，不再顯示有效 mL，也不因逾時自動清除錯誤；排除原因後人工重啟服務。若 USB Cam 未插上或讀影格失敗，程式會顯示 `Camera error` 並留下 journal 訊息；請確認裝置別名仍存在，檢查其他程序是否占用相機，再重啟服務。長時間連續錯誤會被 systemd 啟動頻率限制暫停，排除原因後可執行 `sudo systemctl reset-failed aiot-recognition.service` 與 `sudo systemctl start aiot-recognition.service`。
 
 ### 一般取水紀錄上傳
 
-服務以 `--water-report-config water-report.toml` 讀取私有設定，格式見 `water-report.example.toml`。`mode = "normal"` 時，辨識成功後將 `people.id` 固定為本次 `face_person_id`：1 → `rytsai`、3 → `jmtsai`、7 → `cychen`，由後端依帳號綁定寫入本人資料；沒有有效脈波不建立紀錄。最後脈波後 20 秒，先將固定 `session_id`、mL、脈波與 UTC 時間存進本機 SQLite 待送佇列，再由背景執行緒 POST loopback API。網路暫斷會重試，重啟後補送；永久 4xx 錯誤保留供排查。暫定係數的紀錄標成「估計」，網站統計也會提示。
+服務以 `--water-report-config water-report.toml` 讀取私有設定，格式見 `water-report.example.toml`。`mode = "normal"` 時，辨識成功後將 `people.id` 固定為本次 `face_person_id`：1 → `rytsai`、3 → `jmtsai`、7 → `cychen`，由後端依帳號綁定寫入本人資料；沒有有效脈波不建立紀錄。mL 模式最後脈波後 7 秒，先將固定 `session_id`、mL、脈波與 UTC 時間存進本機 SQLite 待送佇列，再由背景執行緒 POST loopback API。網路暫斷會重試，重啟後補送；永久 4xx 錯誤保留供排查。暫定係數的紀錄標成「估計」，網站統計也會提示。
 
 建立 `water-report.token`（內容需與後端 `DEVICE_API_TOKEN` 相同）及 `water-report.toml` 時，檔案權限設為 `600`，不要提交到 Git。校正／清洗測試時將 `mode` 改為 `off` 並在完全停水後重啟服務，測試不會新增個人飲水紀錄。恢復一般取水時改回 `normal`，待送紀錄會繼續補送。可用 `journalctl -fu aiot-recognition.service -o cat` 查看 `已排入待送佇列` 與 `delivered`；實際帳號紀錄以後端 SQLite 和網站查詢為準。
 

@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -14,6 +15,67 @@ from raspberry_pi.recognition.lcd_display import (
 
 
 class LcdDisplayTests(unittest.TestCase):
+    @staticmethod
+    def _physical_bgr(framebuffer: bytes) -> np.ndarray:
+        packed = np.rot90(np.frombuffer(framebuffer, dtype="<u2").reshape(320, 240), 2)
+        return np.stack(
+            (
+                255 - ((packed >> 11) & 31) * 255 // 31,
+                255 - ((packed >> 5) & 63) * 255 // 63,
+                255 - (packed & 31) * 255 // 31,
+            ), axis=2,
+        ).astype(np.uint8)
+
+    def test_completion_qr_decodes_protected_dashboard_url_and_keeps_name(self):
+        url = "https://172.20.10.14/dashboard"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            display = LcdDisplay(fb_path=fb, sysfs_path=root, dashboard_url=url)
+            self.assertTrue(display.has_dashboard_qr)
+            display.show_flow_completion(83, person_name="Raiden")
+            raiden = self._physical_bgr(fb.read_bytes())
+            display.show_flow_completion(83, person_name="Maoz")
+            maoz = self._physical_bgr(fb.read_bytes())
+            display.show_standby_qr()
+            standby = self._physical_bgr(fb.read_bytes())
+            display.close()
+
+        detector = cv2.QRCodeDetector()
+        self.assertEqual(detector.detectAndDecode(raiden)[0], url)
+        self.assertEqual(detector.detectAndDecode(standby)[0], url)
+        black_y, black_x = np.where(np.all(raiden[140:290] < 64, axis=2))
+        self.assertGreaterEqual(int(black_x.max() - black_x.min() + 1), 100)
+        self.assertFalse(np.array_equal(raiden[10:50], maoz[10:50]))
+        np.testing.assert_array_equal(raiden[140:295], maoz[140:295])
+
+    def test_missing_bad_url_or_encoder_error_keeps_non_qr_display_usable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fb = root / "fb0"
+            fb.write_bytes(b"")
+            (root / "name").write_text("fb_st7789v\n")
+            (root / "virtual_size").write_text("240,320\n")
+            (root / "bits_per_pixel").write_text("16\n")
+            for url in (None, "http://172.20.10.14/dashboard", "https://user:secret@172.20.10.14/dashboard"):
+                with self.subTest(url=url):
+                    display = LcdDisplay(fb_path=fb, sysfs_path=root, dashboard_url=url)
+                    self.assertFalse(display.has_dashboard_qr)
+                    display.show_flow_completion(83, person_name="Raiden")
+                    self.assertEqual(len(fb.read_bytes()), 240 * 320 * 2)
+                    display.show_standby_qr()
+                    self.assertEqual(len(fb.read_bytes()), 240 * 320 * 2)
+                    display.close()
+            with patch("raspberry_pi.recognition.lcd_display.cv2.QRCodeEncoder_create", side_effect=RuntimeError("encoder")):
+                display = LcdDisplay(fb_path=fb, sysfs_path=root, dashboard_url="https://172.20.10.14/dashboard")
+            self.assertFalse(display.has_dashboard_qr)
+            display.show_standby_qr()
+            display.close()
+
     def test_uncalibrated_flow_shows_changing_raw_pulses(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

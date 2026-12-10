@@ -33,6 +33,40 @@ class LiveRecognitionTests(unittest.TestCase):
             live_recognize.parse_args(["--flow-config", "flow.toml"])
         self.assertIn("--flow-config 必須同時使用", error_output.getvalue())
 
+    def test_standby_qr_switches_to_recognition_on_pir_trigger(self):
+        detector, pir, lcd, camera = (MagicMock() for _ in range(4))
+        lcd.has_dashboard_qr = True
+        clock = [0.0]
+        events = []
+        pir.read_pir_motion.side_effect = lambda: clock[0] >= 10.0
+        lcd.show_standby_qr.side_effect = lambda: events.append("qr")
+        lcd.show_blank.side_effect = lambda status: events.append(status)
+        camera.read.side_effect = KeyboardInterrupt
+
+        def advance(_seconds):
+            clock[0] += 1.0
+
+        def open_camera(*_args):
+            events.append("open_camera")
+            return camera, "Test"
+
+        with (
+            patch.object(live_recognize, "load_registered_people", return_value={}),
+            patch.object(live_recognize, "load_models", return_value=(detector, object())),
+            patch.object(live_recognize, "LcdDisplay", return_value=lcd),
+            patch.object(live_recognize, "PirInput", return_value=pir),
+            patch.object(live_recognize, "open_camera", side_effect=open_camera),
+            patch.object(live_recognize.time, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(live_recognize.time, "sleep", side_effect=advance),
+        ):
+            result = live_recognize.main([
+                "--lcd", "--pir-gpio", "27", "--dashboard-url", "https://172.20.10.14/dashboard",
+            ])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(events[:3], ["qr", "Recognizing...", "open_camera"])
+        self.assertEqual(lcd.show_standby.call_count, 1)
+
     def test_estimate_mode_requires_pir_and_lcd_and_excludes_other_flow_modes(self):
         for args in (
             ["--flow-estimate-config", "flow.toml"],
@@ -195,13 +229,20 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertIn("[估計裝水量] 50 mL", output.getvalue())
         lcd.show_flow_pulses.assert_not_called()
 
-    def test_completed_estimated_flow_queues_one_backend_record_after_twenty_seconds(self):
+    def test_completed_estimated_flow_queues_one_backend_record_after_seven_seconds(self):
         face = np.array([[10, 10, 80, 80] + [0] * 11], dtype=np.float32)
         detector, camera, pir, lcd, counter, reporter = (MagicMock() for _ in range(6))
         detector.detect.return_value = (None, face)
         camera.read.return_value = (True, np.zeros((240, 320, 3), dtype=np.uint8))
         pir.read_pir_motion.side_effect = itertools.chain([True], itertools.repeat(False))
         clock, pulses, sleeps = [0.0], [100], [0]
+        enqueued_at = []
+        reporter.enqueue.side_effect = lambda _record: enqueued_at.append(clock[0])
+        lcd.has_dashboard_qr = True
+        completed_at = []
+        standby_at = []
+        lcd.show_flow_completion.side_effect = lambda *_args, **_kwargs: completed_at.append(clock[0])
+        lcd.show_standby.side_effect = lambda: standby_at.append(clock[0])
         counter.total_pulses.side_effect = lambda: pulses[0]
 
         class FakeGate:
@@ -222,12 +263,14 @@ class LiveRecognitionTests(unittest.TestCase):
                 return True
 
         def advance(_seconds):
+            if clock[0] < 8.0:
+                self.assertEqual(enqueued_at, [])
             sleeps[0] += 1
             if sleeps[0] == 1:
                 pulses[0], clock[0] = 1310, 1.0
-            elif sleeps[0] == 2:
-                clock[0] = 21.0
-            elif sleeps[0] >= 4:
+            else:
+                clock[0] += 1.0
+            if sleeps[0] >= 25:
                 raise KeyboardInterrupt
 
         registered = {7: live_recognize.RegisteredPerson(
@@ -262,6 +305,7 @@ class LiveRecognitionTests(unittest.TestCase):
                 result = live_recognize.main([
                     "--lcd", "--pir-gpio", "27", "--flow-estimate-config", str(flow),
                     "--water-report-config", str(report), "--recognition-interval", "1",
+                    "--dashboard-url", "https://172.20.10.14/dashboard",
                 ])
         self.assertEqual(result, 0)
         reporter.start.assert_called_once()
@@ -273,7 +317,90 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertEqual(record["measurement_status"], "estimated")
         self.assertEqual(record["started_at"], "2026-12-08T15:45:00.000Z")
         self.assertEqual(record["stop_reason"], "completed")
+        self.assertEqual(len(enqueued_at), 1)
+        self.assertLessEqual(enqueued_at[0], 9.0)
+        self.assertEqual(completed_at, enqueued_at)
+        self.assertEqual(standby_at, [0.0, completed_at[0] + 15.0])
+        self.assertEqual(lcd.show_flow_completion.call_count, 1)
+        self.assertEqual(lcd.show_flow_completion.call_args.kwargs, {"person_name": "Ada"})
+        self.assertEqual(round(lcd.show_flow_completion.call_args.args[0], 1), 262.4)
+        self.assertGreaterEqual(lcd.show_standby.call_count, 2)
         reporter.stop.assert_called_once()
+
+    def test_new_pulse_before_seven_seconds_resets_completion_and_late_pulse_is_ignored(self):
+        face = np.array([[10, 10, 80, 80] + [0] * 11], dtype=np.float32)
+        detector, camera, pir, lcd, counter = (MagicMock() for _ in range(5))
+        detector.detect.return_value = (None, face)
+        camera.read.return_value = (True, np.zeros((240, 320, 3), dtype=np.uint8))
+        pir.read_pir_motion.side_effect = itertools.chain([True], itertools.repeat(False))
+        clock, pulses, sleeps = [0.0], [100], [0]
+        lcd.has_dashboard_qr = True
+        completed_at = []
+        counter.total_pulses.side_effect = lambda: pulses[0]
+        lcd.show_flow_completion.side_effect = lambda *_args, **_kwargs: completed_at.append(clock[0])
+
+        class FakeGate:
+            waiting_for_dispense = False
+
+            def __init__(self, _seconds):
+                pass
+
+            def cancel_candidate(self):
+                pass
+
+            def observe(self, **_kwargs):
+                self.waiting_for_dispense = True
+                return live_recognize.RecognitionHandoff(7, 0.0)
+
+            def resume_after_dispense(self):
+                self.waiting_for_dispense = False
+                return True
+
+        def advance(_seconds):
+            sleeps[0] += 1
+            if sleeps[0] == 1:
+                pulses[0], clock[0] = 1310, 1.0
+            elif sleeps[0] == 2:
+                pulses[0], clock[0] = 1410, 7.9
+            else:
+                clock[0] += 1.0
+            if clock[0] > 8.0 and clock[0] < 14.9:
+                self.assertEqual(completed_at, [])
+            if completed_at and pulses[0] == 1410:
+                pulses[0] = 1600  # A new pulse after the record is already closed.
+            if clock[0] >= 17.9:
+                raise KeyboardInterrupt
+
+        registered = {7: live_recognize.RegisteredPerson(
+            7, "Ada", (np.zeros((1, 128), dtype=np.float32),)
+        )}
+        with tempfile.TemporaryDirectory() as directory:
+            flow = Path(directory) / "flow.toml"
+            flow.write_text("[flow]\ngpio = 5\ncalibration_confirmed = false\npulses_per_liter = 5000\n")
+            with (
+                patch.object(live_recognize, "load_registered_people", return_value=registered),
+                patch.object(live_recognize, "load_models", return_value=(detector, object())),
+                patch.object(live_recognize, "LcdDisplay", return_value=lcd),
+                patch.object(live_recognize, "PirInput", return_value=pir),
+                patch.object(live_recognize, "FlowPulseCounter", return_value=counter),
+                patch.object(live_recognize, "RecognitionHandoffGate", FakeGate),
+                patch.object(live_recognize, "open_camera", return_value=(camera, "Test")),
+                patch.object(live_recognize, "extract_face_feature", return_value=np.zeros((1, 128), dtype=np.float32)),
+                patch.object(live_recognize, "score_person_feature", return_value={7: 0.9}),
+                patch.object(live_recognize.time, "monotonic", side_effect=lambda: clock[0]),
+                patch.object(live_recognize.time, "sleep", side_effect=advance),
+            ):
+                result = live_recognize.main([
+                    "--lcd", "--pir-gpio", "27", "--flow-estimate-config", str(flow),
+                    "--dashboard-url", "https://172.20.10.14/dashboard", "--recognition-interval", "1",
+                ])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(completed_at, [15.9])
+        self.assertEqual(lcd.show_flow_completion.call_count, 1)
+        self.assertEqual(lcd.show_flow_completion.call_args.args[0], 262.0)
+        self.assertEqual(lcd.show_flow_completion.call_args.kwargs, {"person_name": "Ada"})
+        self.assertEqual(lcd.show_flow_volume.call_args.args[0], 262.0)
 
     def test_face_handoff_closes_camera_and_updates_flow_volume(self):
         face = np.array([[10, 10, 80, 80] + [0] * 11], dtype=np.float32)
@@ -604,6 +731,7 @@ class LiveRecognitionTests(unittest.TestCase):
                     ])
                 self.assertEqual(result, 0)
                 self.assertEqual(lcd.show_standby.call_count, 2)
+                lcd.show_flow_completion.assert_not_called()
                 open_camera.assert_called_once()
                 camera.release.assert_called_once()
                 counter.close.assert_called_once()
@@ -1982,9 +2110,11 @@ class LiveRecognitionTests(unittest.TestCase):
             patch.object(live_recognize, "LcdDisplay", return_value=lcd),
             patch.object(live_recognize.cv2, "namedWindow") as named_window,
             patch.object(live_recognize.cv2, "imshow") as imshow,
+            patch.object(live_recognize.time, "sleep") as sleep,
         ):
             result = live_recognize.main(
-                ["--lcd", "--camera-backend", "picamera2", "--recognition-interval", "1"]
+                ["--lcd", "--camera-backend", "picamera2", "--recognition-interval", "1",
+                 "--max-recognition-fps", "8"]
             )
 
         self.assertEqual(result, 0)
@@ -1999,6 +2129,8 @@ class LiveRecognitionTests(unittest.TestCase):
         self.assertEqual(lcd.shows[3][1], [])
         named_window.assert_not_called()
         imshow.assert_not_called()
+        self.assertEqual(sleep.call_count, 5)
+        self.assertTrue(all(0 < call.args[0] <= 0.125 for call in sleep.call_args_list))
 
     def test_lcd_camera_error_clears_screen_and_releases_resources(self):
         class FakeCamera:

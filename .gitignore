@@ -54,3 +54,5 @@ captures/
 .vscode/
 
 /raspberry_pi/recognition/photos/
+
+/.playwright-cli

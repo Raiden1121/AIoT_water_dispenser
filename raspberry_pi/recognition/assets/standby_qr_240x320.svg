@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320">
+  <title>待機網站 QR 背景</title>
+  <rect width="240" height="320" fill="#ffffff"/>
+  <text x="120" y="28" text-anchor="middle" font-family="Menlo, monospace" font-size="15" font-weight="bold" fill="#168ee5">AIoT Smart Dispenser</text>
+  <text x="120" y="71" text-anchor="middle" font-family="Heiti TC, sans-serif" font-size="21" font-weight="bold" fill="#173c58">掃碼查看飲水紀錄</text>
+  <text x="120" y="281" text-anchor="middle" font-family="Heiti TC, sans-serif" font-size="14" fill="#607b8b">同一 Wi-Fi 開啟網站</text>
+  <text x="120" y="307" text-anchor="middle" font-family="Heiti TC, sans-serif" font-size="13" fill="#607b8b">已有帳號請先登入</text>
+</svg>

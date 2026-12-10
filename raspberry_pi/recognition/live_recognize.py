@@ -22,6 +22,7 @@ if __package__:
     from .face_photo_utils import DB_PATH, load_models
     from .face_store import RegisteredPerson, load_registered_people
     from .lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
+    from .lcd_qr_schedule import LcdQrSchedule
     from .pir_wake import NoFaceTimeout, PirInput, PirWakeTimer
     from .recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
     from .flow_measurement import FlowConfig, FlowMeasurementError, FlowSession
@@ -40,6 +41,7 @@ else:  # Support ``python live_recognize.py`` from the recognition directory.
     from face_photo_utils import DB_PATH, load_models
     from face_store import RegisteredPerson, load_registered_people
     from lcd_display import FaceOverlay, LcdDisplay, orient_pi_frame
+    from lcd_qr_schedule import LcdQrSchedule
     from pir_wake import NoFaceTimeout, PirInput, PirWakeTimer
     from recognition_handoff import RecognitionHandoff, RecognitionHandoffGate
     from flow_measurement import FlowConfig, FlowMeasurementError, FlowSession
@@ -350,6 +352,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="取水紀錄上傳設定；normal 只可搭配 mL 流量模式，off 可用於測試",
     )
     parser.add_argument(
+        "--dashboard-url",
+        help="LCD QR 的同 Wi-Fi HTTPS 網站網址，例如 https://172.20.10.14/dashboard",
+    )
+    parser.add_argument(
         "--threshold",
         type=float,
         default=DEFAULT_THRESHOLD,
@@ -369,6 +375,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=3,
         help="每張臉每幾個影格執行一次 SFace 比對，預設 3",
     )
+    parser.add_argument(
+        "--max-recognition-fps",
+        type=float,
+        help="限制相機辨識每秒處理的影格數；未指定時不限制",
+    )
     args = parser.parse_args(argv)
     if not -1.0 <= args.threshold <= 1.0:
         parser.error("--threshold 必須介於 -1 與 1")
@@ -384,6 +395,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("USB 畫面方向選項僅支援 --camera-backend opencv")
     if args.recognition_interval < 1:
         parser.error("--recognition-interval 必須大於 0")
+    if args.max_recognition_fps is not None and (
+        not math.isfinite(args.max_recognition_fps) or args.max_recognition_fps <= 0
+    ):
+        parser.error("--max-recognition-fps 必須是大於 0 的有限數值")
     if args.pir_gpio is not None and not 0 <= args.pir_gpio <= 27:
         parser.error("--pir-gpio 必須是 0 到 27 的 BCM GPIO 編號")
     if not math.isfinite(args.pir_hold_seconds) or args.pir_hold_seconds <= 0:
@@ -607,7 +622,7 @@ def main(
     lcd: LcdDisplay | None = None
     if args.lcd:
         try:
-            lcd = LcdDisplay()
+            lcd = LcdDisplay(dashboard_url=args.dashboard_url) if args.dashboard_url else LcdDisplay()
         except (OSError, ValueError) as exc:
             print(f"[ERROR] 無法開啟 LCD：{exc}", file=sys.stderr)
             return 1
@@ -616,6 +631,7 @@ def main(
     flow_counter: FlowPulseCounter | None = None
     flow_session: FlowSession | None = None
     flow_idle_timer: FlowIdleTimer | None = None
+    flow_completion_timer: FlowIdleTimer | None = None
     record_session: FlowRecordSession | None = None
     reporter: WaterRecordReporter | None = None
     raw_flow_start_pulses: int | None = None
@@ -626,6 +642,11 @@ def main(
     last_flow_logged_value: int | None = None
     last_flow_log_at: float | None = None
     volume_log_prefix = "[估計裝水量]" if flow_estimated else "[裝水量]"
+    qr_enabled = bool(args.dashboard_url and lcd is not None and lcd.has_dashboard_qr)
+    if args.dashboard_url and not qr_enabled:
+        print("[WARN] 網站 QR 無法產生；辨識與流量計仍繼續運作", flush=True)
+    lcd_schedule: LcdQrSchedule | None = None
+    last_idle_screen: str | None = None
     wake_timer: PirWakeTimer | None = None
     no_face_timer: NoFaceTimeout | None = None
     handoff_gate: RecognitionHandoffGate | None = None
@@ -715,6 +736,9 @@ def main(
             cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
         if pir is not None and lcd is not None:
             lcd.show_standby()
+            last_idle_screen = "standby_drop"
+            if qr_enabled:
+                lcd_schedule = LcdQrSchedule(time.monotonic())
         while True:
             if pir is not None:
                 assert handoff_gate is not None
@@ -723,23 +747,29 @@ def main(
                         time.sleep(0.1)
                         continue
                     if resume_requested:
-                        if flow_session is not None and record_session is not None:
-                            assert flow_counter is not None and reporter is not None
+                        completed_name = flow_person_name
+                        completed_volume: float | None = None
+                        if flow_session is not None:
+                            assert flow_counter is not None
                             try:
                                 total = flow_counter.total_pulses()
                                 final_volume = flow_session.volume_ml(total)
-                                if record_session.observe(total, utc_now_iso()):
-                                    reporter.mark_active(record_session.session_id)
-                                record = record_session.finish(final_volume, resume_reason)
-                                if record is not None:
-                                    reporter.enqueue(record)
-                                    print(
-                                        f"[取水上傳] 已排入待送佇列 session_id={record_session.session_id} "
-                                        f"{record['volume_ml']:.1f} mL",
-                                        flush=True,
-                                    )
-                                reporter.clear_active(record_session.session_id)
+                                if record_session is not None:
+                                    assert reporter is not None
+                                    if record_session.observe(total, utc_now_iso()):
+                                        reporter.mark_active(record_session.session_id)
+                                    record = record_session.finish(final_volume, resume_reason)
+                                    if record is not None:
+                                        reporter.enqueue(record)
+                                        print(
+                                            f"[取水上傳] 已排入待送佇列 session_id={record_session.session_id} "
+                                            f"{record['volume_ml']:.1f} mL",
+                                            flush=True,
+                                        )
+                                    reporter.clear_active(record_session.session_id)
                                 last_flow_volume = final_volume
+                                if resume_reason == "completed" and final_volume > 0:
+                                    completed_volume = final_volume
                             except (OSError, RuntimeError, ValueError, FlowMeasurementError) as exc:
                                 print(f"[ERROR] 本次取水無法保存：{exc}", file=sys.stderr)
                                 flow_fault = True
@@ -757,6 +787,7 @@ def main(
                         flow_session = None
                         record_session = None
                         flow_idle_timer = None
+                        flow_completion_timer = None
                         raw_flow_start_pulses = None
                         flow_person_name = None
                         last_flow_display = None
@@ -765,7 +796,18 @@ def main(
                         last_flow_log_at = None
                         wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
                         if lcd is not None:
-                            lcd.show_standby()
+                            if completed_volume is not None:
+                                now = time.monotonic()
+                                if lcd_schedule is None:
+                                    lcd_schedule = LcdQrSchedule(now)
+                                lcd_schedule.enter_summary(now)
+                                lcd.show_flow_completion(completed_volume, person_name=completed_name)
+                                last_idle_screen = "summary"
+                            else:
+                                lcd.show_standby()
+                                last_idle_screen = "standby_drop"
+                                if lcd_schedule is not None:
+                                    lcd_schedule.enter_standby(time.monotonic())
                     else:
                         if flow_session is not None:
                             assert flow_counter is not None and lcd is not None
@@ -793,7 +835,13 @@ def main(
                                     last_flow_logged_value = rounded
                                     last_flow_log_at = now
                                 assert flow_idle_timer is not None
-                                if flow_idle_timer.observe(total, now):
+                                no_flow_timed_out = flow_idle_timer.observe(total, now)
+                                assert flow_completion_timer is not None
+                                completion_timed_out = flow_completion_timer.observe(total, now)
+                                if (
+                                    (total > flow_session.start_pulses and completion_timed_out)
+                                    or (total == flow_session.start_pulses and no_flow_timed_out)
+                                ):
                                     resume_requested = True
                             except (OSError, RuntimeError, FlowMeasurementError) as exc:
                                 print(f"[ERROR] 流量計讀值失敗：{exc}", file=sys.stderr)
@@ -818,6 +866,18 @@ def main(
                                 lcd.show_flow_error()
                         time.sleep(0.1)
                         continue
+                if lcd_schedule is not None and camera is None:
+                    screen = lcd_schedule.screen(time.monotonic())
+                    if screen == "summary":
+                        time.sleep(0.1)
+                        continue
+                    target = screen if qr_enabled else "standby_drop"
+                    if target != last_idle_screen and lcd is not None:
+                        if target == "standby_qr":
+                            lcd.show_standby_qr()
+                        else:
+                            lcd.show_standby()
+                        last_idle_screen = target
                 try:
                     motion = pir.read_pir_motion()
                     if motion is None:
@@ -858,6 +918,9 @@ def main(
                         handoff_gate.cancel_candidate()
                         if lcd is not None:
                             lcd.show_standby()
+                            last_idle_screen = "standby_drop"
+                            if lcd_schedule is not None:
+                                lcd_schedule.enter_standby(time.monotonic())
                     if not args.headless and lcd is None:
                         key = cv2.waitKey(1) & 0xFF
                         if key in (ord("q"), ord("Q"), 27):
@@ -866,6 +929,9 @@ def main(
                     continue
                 if camera is None:
                     try:
+                        if qr_enabled and lcd is not None:
+                            lcd.show_blank("Recognizing...")
+                            last_idle_screen = None
                         camera, camera_name = open_camera(
                             args.camera_device or args.camera, args.width, args.height, args.camera_backend
                         )
@@ -1042,6 +1108,9 @@ def main(
                             started_at = time.monotonic()
                             flow_idle_timer = FlowIdleTimer(baseline, started_at)
                             if flow_config is not None:
+                                flow_completion_timer = FlowIdleTimer(
+                                    baseline, started_at, timeout_seconds=7.0
+                                )
                                 flow_session = FlowSession(baseline, flow_config.pulses_per_liter)
                                 if reporter is not None:
                                     record_session = FlowRecordSession(
@@ -1078,6 +1147,7 @@ def main(
                         break
                     tracker = FaceTracker()
                     wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
+                    last_idle_screen = None
                     if lcd is not None:
                         if flow_fault:
                             lcd.show_flow_error()
@@ -1123,6 +1193,13 @@ def main(
                 wake_timer = PirWakeTimer(args.pir_hold_seconds, args.pir_arm_low_seconds)
                 if lcd is not None:
                     lcd.show_standby()
+                    last_idle_screen = "standby_drop"
+                    if lcd_schedule is not None:
+                        lcd_schedule.enter_standby(time.monotonic())
+            if camera is not None and args.max_recognition_fps is not None:
+                remaining = 1.0 / args.max_recognition_fps - (time.perf_counter() - frame_started)
+                if remaining > 0:
+                    time.sleep(remaining)
     except KeyboardInterrupt:
         if lcd is not None:
             lcd.show_blank("Stopped")
