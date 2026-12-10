@@ -1,0 +1,2498 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小水滴 WaterDrop AIoT — 期末專題簡報</title>
+  <style>
+    /* ============================================================
+       Offline Local Fonts (ZERO external CDN requests)
+       ============================================================ */
+    @font-face {
+      font-family: 'Bowlby One';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('./assets/fonts/bowlby-one-latin-400-normal.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url('./assets/fonts/inter-latin-500-normal.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('./assets/fonts/inter-latin-700-normal.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 800;
+      font-display: swap;
+      src: url('./assets/fonts/inter-latin-800-normal.woff2') format('woff2');
+    }
+
+    /* ============================================================
+       Slush Sticker Design Tokens
+       ============================================================ */
+    :root {
+      --carbon: #000000;
+      --paper-white: #ffffff;
+      --sky-wash: #dceeff;
+      --concrete-gray: #cccccc;
+      --soft-mist: #e9e9e9;
+      --electric-blue: #4da2ff;
+      --mint-pop: #55db9c;
+      --lavender: #e9ccff;
+      --ember: #fb4903;
+      --sunburst: #ffd731;
+      --voltage-violet: #5c4ade;
+
+      --font-display: 'Bowlby One', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+      --font-sans: 'Inter', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif;
+      --font-mono: 'Inter', ui-monospace, 'Consolas', monospace;
+
+      --r-sticker: 16px;
+      --r-card: 20px;
+      --r-card-lg: 28px;
+      --r-card-xl: 36px;
+      --r-pill: 9999px;
+
+      --border-thin: 1.5px solid #000000;
+      --border-thick: 2px solid #000000;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--carbon);
+      background-color: var(--sky-wash);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ============================================================
+       Viewport Stage & 1920x1080 Logical Canvas Scaling
+       ============================================================ */
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .deck {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      flex-shrink: 0;
+      transform-origin: center center;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      visibility: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .slide.is-active {
+      visibility: visible;
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    /* Canvas alternation */
+    .bg-sky { background-color: var(--sky-wash); }
+    .bg-gray { background-color: var(--concrete-gray); }
+    .bg-white { background-color: var(--paper-white); }
+
+    /* ============================================================
+       Shared Slide Chrome: 40px Black Marquee + Header + Content
+       ============================================================ */
+    .marquee-strip {
+      height: 40px;
+      flex-shrink: 0;
+      background-color: var(--carbon);
+      color: var(--paper-white);
+      border-bottom: var(--border-thin);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 32px;
+    }
+
+    .marquee-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: var(--r-pill);
+      background-color: var(--electric-blue);
+      flex-shrink: 0;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 26px 56px 56px;
+      min-height: 0;
+      position: relative;
+    }
+
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-shrink: 0;
+      margin-bottom: 18px;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .water-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--r-pill);
+      border: var(--border-thin);
+      background-color: var(--paper-white);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .water-logo svg {
+      width: 34px;
+      height: 34px;
+      display: block;
+    }
+
+    .brand-name {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .page-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 40px;
+      padding: 0 20px;
+      border-radius: var(--r-pill);
+      border: var(--border-thin);
+      background-color: var(--paper-white);
+      color: var(--carbon);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .title-block {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 18px;
+      flex-shrink: 0;
+    }
+
+    .slide-h1 {
+      margin: 0;
+      font-size: 44px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+    }
+
+    .slide-subtitle {
+      margin: 6px 0 0;
+      font-size: 19px;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+
+    /* ============================================================
+       Slush Primitives: Pills, Stickers, Cards (ZERO shadow/gradient)
+       ============================================================ */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 18px;
+      border-radius: var(--r-pill);
+      border: var(--border-thin);
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .pill-lg {
+      padding: 10px 24px;
+      font-size: 16px;
+    }
+
+    .tilt-left { transform: rotate(-2deg); }
+    .tilt-right { transform: rotate(2deg); }
+    .tilt-slight-left { transform: rotate(-1.5deg); }
+    .tilt-slight-right { transform: rotate(1.5deg); }
+
+    .surface-white { background-color: var(--paper-white); color: var(--carbon); }
+    .surface-sky { background-color: var(--sky-wash); color: var(--carbon); }
+    .surface-gray { background-color: var(--concrete-gray); color: var(--carbon); }
+    .surface-mist { background-color: var(--soft-mist); color: var(--carbon); }
+    .surface-blue { background-color: var(--electric-blue); color: var(--carbon); }
+    .surface-mint { background-color: var(--mint-pop); color: var(--carbon); }
+    .surface-lavender { background-color: var(--lavender); color: var(--carbon); }
+    .surface-ember { background-color: var(--ember); color: var(--paper-white); }
+    .surface-sunburst { background-color: var(--sunburst); color: var(--carbon); }
+    .surface-violet { background-color: var(--voltage-violet); color: var(--paper-white); }
+    .surface-carbon { background-color: var(--carbon); color: var(--paper-white); }
+
+    .card {
+      border: var(--border-thin);
+      border-radius: var(--r-card);
+      padding: 22px 24px;
+    }
+
+    .card-lg {
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 26px 28px;
+    }
+
+    .card-xl {
+      border: var(--border-thick);
+      border-radius: var(--r-card-xl);
+      padding: 28px 32px;
+    }
+
+    .card-title {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .card-text {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 500;
+      line-height: 1.48;
+    }
+
+    /* ============================================================
+       SLIDE 1: Cover
+       ============================================================ */
+    .s1-body {
+      padding: 24px 0 64px;
+      justify-content: space-between;
+    }
+
+    .s1-inner-pad {
+      padding: 0 56px;
+    }
+
+    .s1-hero-top {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 6px 56px 0;
+      gap: 18px;
+    }
+
+    .s1-stickers {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .s1-display-title {
+      margin: 8px 0 0;
+      font-family: var(--font-display);
+      font-size: 124px;
+      font-weight: 400;
+      line-height: 0.85;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--carbon);
+    }
+
+    .s1-ribbon-wrap {
+      width: 1920px;
+      overflow: hidden;
+      margin: 4px 0;
+      flex-shrink: 0;
+    }
+
+    .s1-ribbon-wrap svg {
+      display: block;
+      width: 1920px;
+      height: 230px;
+    }
+
+    .s1-tagline-wrap {
+      padding: 0 110px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .s1-tagline-card {
+      width: 100%;
+      max-width: 1460px;
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-xl);
+      padding: 26px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    .s1-tagline-text {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .s1-footer {
+      padding: 0 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .s1-dept-card {
+      background-color: var(--paper-white);
+      border: var(--border-thin);
+      border-radius: var(--r-pill);
+      padding: 12px 26px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .s1-members {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .member-pill {
+      padding: 12px 22px;
+      border-radius: var(--r-pill);
+      border: var(--border-thin);
+      font-size: 17px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* ============================================================
+       SLIDE 2: Motivation x SDGs
+       ============================================================ */
+    .s2-body {
+      padding: 24px 0 50px;
+    }
+
+    .s2-pad {
+      padding: 0 56px;
+    }
+
+    .s2-header-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 16px;
+    }
+
+    .s2-wheel-badge {
+      width: 96px;
+      height: 96px;
+      border-radius: var(--r-pill);
+      border: var(--border-thick);
+      background-color: var(--paper-white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .s2-wheel-badge img {
+      width: 74px;
+      height: 74px;
+      border-radius: var(--r-pill);
+      display: block;
+      object-fit: cover;
+    }
+
+    .s2-pain-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .s2-band-wrap {
+      width: 1920px;
+      margin: 12px 0;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .s2-band-wrap svg {
+      display: block;
+      width: 1920px;
+      height: 98px;
+    }
+
+    .s2-sdg-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s2-sdg-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 20px;
+    }
+
+    .s2-sdg-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .s2-sdg-icon {
+      width: 108px;
+      height: 108px;
+      border-radius: var(--r-card);
+      border: var(--border-thin);
+      background-color: var(--paper-white);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .s2-sdg-icon img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    /* ============================================================
+       SLIDE 3: System Architecture
+       ============================================================ */
+    .s3-arch-frame {
+      flex: 1;
+      background-color: var(--sky-wash);
+      border: var(--border-thick);
+      border-radius: var(--r-card-xl);
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      margin-bottom: 18px;
+    }
+
+    .s3-arch-svg {
+      width: 100%;
+      height: 100%;
+      max-height: 550px;
+      display: block;
+    }
+
+    .s3-principles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      flex-shrink: 0;
+    }
+
+    /* ============================================================
+       SLIDE 4: Hardware & Calibration
+       ============================================================ */
+    .s4-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 58fr 42fr;
+      gap: 26px;
+      min-height: 0;
+    }
+
+    .s4-left {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-height: 0;
+    }
+
+    .s4-table-card {
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 20px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .s4-row {
+      display: grid;
+      grid-template-columns: 188px 1fr;
+      gap: 16px;
+      align-items: center;
+      padding: 11px 16px;
+      border-radius: var(--r-sticker);
+      border: var(--border-thin);
+      background-color: var(--soft-mist);
+    }
+
+    .s4-row:nth-child(even) {
+      background-color: var(--paper-white);
+    }
+
+    .s4-row-label {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .s4-row-val {
+      font-size: 15.5px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .s4-kpi-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      min-height: 0;
+    }
+
+    .s4-kpi-big {
+      font-size: 38px;
+      font-weight: 800;
+      line-height: 1.1;
+      margin: 6px 0 8px;
+    }
+
+    .s4-right {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-height: 0;
+    }
+
+    .s4-photo-card {
+      flex: 1;
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .s4-photo-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .s4-photo-box {
+      flex: 1;
+      position: relative;
+      border-radius: var(--r-card);
+      overflow: hidden;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .s4-photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border: var(--border-thin);
+      border-radius: var(--r-card);
+      display: block;
+    }
+
+    .s4-photo-placeholder {
+      width: 100%;
+      height: 100%;
+      border: 2.5px dashed var(--carbon);
+      border-radius: var(--r-card);
+      background-color: var(--soft-mist);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px 28px;
+      gap: 12px;
+    }
+
+    .s4-photo-placeholder.is-hidden {
+      display: none;
+    }
+
+    /* ============================================================
+       SLIDE 5: Firmware & Edge AI
+       ============================================================ */
+    .s5-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 60fr 40fr;
+      gap: 26px;
+      min-height: 0;
+    }
+
+    .s5-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 20px;
+      min-height: 0;
+    }
+
+    .s5-mech-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .s5-lcd-panel {
+      background-color: var(--sky-wash);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .s5-lcd-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .s5-lcd-item {
+      background-color: var(--paper-white);
+      border: var(--border-thin);
+      border-radius: var(--r-card);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    .s5-lcd-img-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .s5-lcd-img-wrap img {
+      height: 100%;
+      max-height: 256px;
+      width: auto;
+      aspect-ratio: 240 / 320;
+      object-fit: contain;
+      border: var(--border-thin);
+      border-radius: 12px;
+      display: block;
+    }
+
+    .s5-lcd-cap {
+      font-size: 13.5px;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    /* ============================================================
+       SLIDE 6: Software Part 1
+       ============================================================ */
+    .s6-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 42fr 58fr;
+      gap: 26px;
+      min-height: 0;
+    }
+
+    .s6-left {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    .s6-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .s6-right {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .s6-shot-top {
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .s6-shot-top img {
+      width: auto;
+      max-width: 100%;
+      height: 454px;
+      margin: 0 auto;
+      object-fit: contain;
+      border: var(--border-thin);
+      border-radius: var(--r-sticker);
+      display: block;
+    }
+
+    .s6-shot-bottom-row {
+      display: grid;
+      grid-template-columns: 58fr 42fr;
+      gap: 16px;
+      align-items: stretch;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s6-shot-login {
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .s6-shot-login img {
+      width: auto;
+      max-width: 100%;
+      height: 184px;
+      margin: 0 auto;
+      object-fit: contain;
+      border: var(--border-thin);
+      border-radius: var(--r-sticker);
+      display: block;
+    }
+
+    .s6-shot-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    /* ============================================================
+       SLIDE 7: Software Part 2
+       ============================================================ */
+    .s7-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 52fr 48fr;
+      gap: 26px;
+      min-height: 0;
+    }
+
+    .s7-left {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    .s7-funnel-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .s7-funnel-svg {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      display: block;
+    }
+
+    .s7-right {
+      background-color: var(--sky-wash);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .s7-ai-img-wrap {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .s7-ai-img-wrap img {
+      height: 100%;
+      max-height: 750px;
+      width: auto;
+      max-width: 100%;
+      aspect-ratio: 1440 / 1436;
+      object-fit: contain;
+      border: var(--border-thick);
+      border-radius: var(--r-card);
+      background-color: var(--paper-white);
+      display: block;
+    }
+
+    /* ============================================================
+       SLIDE 8: Live Demo & Teamwork
+       ============================================================ */
+    .s8-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      min-height: 0;
+    }
+
+    .s8-steps-row {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1fr 34px 1fr;
+      align-items: stretch;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .s8-step-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 24px 20px;
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+    }
+
+    .s8-step-num {
+      font-family: var(--font-display);
+      font-size: 46px;
+      line-height: 1;
+    }
+
+    .s8-step-title {
+      margin: 0 0 12px;
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .s8-step-desc {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.58;
+    }
+
+    .s8-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .s8-bottom-card {
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-xl);
+      padding: 24px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+      flex-shrink: 0;
+    }
+
+    .s8-team-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .s8-team-line {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.4;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .s8-cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 34px;
+      border-radius: var(--r-pill);
+      border: var(--border-thick);
+      background-color: var(--carbon);
+      color: var(--paper-white);
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ============================================================
+       Interactive Controls: Toolbar, Speaker Notes, Grid Overlay
+       ============================================================ */
+    .hud-toolbar {
+      position: fixed;
+      left: 18px;
+      bottom: 14px;
+      z-index: 60;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: var(--r-pill);
+      border: var(--border-thin);
+      background-color: var(--paper-white);
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: var(--border-thin);
+      border-radius: var(--r-pill);
+      background-color: var(--soft-mist);
+      color: var(--carbon);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 5px 12px;
+      cursor: pointer;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .hud-btn:hover {
+      background-color: var(--sunburst);
+    }
+
+    .hud-btn.is-primary {
+      background-color: var(--carbon);
+      color: var(--paper-white);
+    }
+
+    .hud-btn.is-primary:hover {
+      background-color: var(--voltage-violet);
+    }
+
+    .hud-btn.is-active {
+      background-color: var(--mint-pop);
+    }
+
+    .hud-counter {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 0 6px;
+      min-width: 52px;
+      text-align: center;
+    }
+
+    /* Speaker Notes Drawer */
+    .notes-drawer {
+      position: fixed;
+      right: 20px;
+      bottom: 62px;
+      width: min(560px, calc(100vw - 40px));
+      z-index: 65;
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card-lg);
+      padding: 18px 22px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .notes-drawer.is-open {
+      display: flex;
+    }
+
+    .notes-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .notes-text {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.6;
+    }
+
+    /* Thumbnail Grid Overlay */
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background-color: var(--concrete-gray);
+      display: none;
+      flex-direction: column;
+      padding: 24px 32px;
+      gap: 18px;
+      overflow-y: auto;
+    }
+
+    .grid-overlay.is-open {
+      display: flex;
+    }
+
+    .grid-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+
+    .thumb-btn {
+      appearance: none;
+      text-align: left;
+      background-color: var(--paper-white);
+      border: var(--border-thick);
+      border-radius: var(--r-card);
+      padding: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: var(--font-sans);
+      color: var(--carbon);
+    }
+
+    .thumb-btn.is-current {
+      background-color: var(--sunburst);
+    }
+
+    .thumb-preview {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: var(--border-thin);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      background-color: var(--sky-wash);
+    }
+
+    .thumb-preview-inner {
+      width: 1920px;
+      height: 1080px;
+      transform-origin: top left;
+      pointer-events: none;
+    }
+
+    .thumb-label {
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+
+    /* ============================================================
+       Print / PDF Export (8 crisp 1920x1080 pages)
+       ============================================================ */
+    @page {
+      size: 1920px 1080px;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        width: 1920px !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+      }
+
+      .stage {
+        position: static !important;
+        display: block !important;
+        overflow: visible !important;
+        width: 1920px !important;
+        height: auto !important;
+      }
+
+      .deck {
+        position: static !important;
+        width: 1920px !important;
+        height: auto !important;
+        transform: none !important;
+      }
+
+      .slide {
+        position: relative !important;
+        inset: auto !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        z-index: 1 !important;
+        width: 1920px !important;
+        height: 1080px !important;
+        break-after: page;
+        page-break-after: always;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+      }
+
+      .hud-toolbar,
+      .notes-drawer,
+      .grid-overlay {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <main class="deck" id="deck">
+
+      <!-- ========================================================
+           SLIDE 1: Cover — WATER DROP AIOT
+           ======================================================== -->
+      <section class="slide bg-sky is-active" data-slide="1" data-bg="#dceeff">
+        <div class="marquee-strip">
+          <span>WATER DROP AIOT</span><span class="marquee-dot"></span>
+          <span>NCU MIS · AIOT FINAL PROJECT</span><span class="marquee-dot"></span>
+          <span>RASPBERRY PI 5 + YUNET/SFACE</span><span class="marquee-dot"></span>
+          <span>FAIL-CLOSED HARDWARE</span><span class="marquee-dot"></span>
+          <span>AZURE OPENAI GUARDRAIL</span>
+        </div>
+
+        <div class="slide-body s1-body">
+          <div class="slide-header s1-inner-pad" style="margin-bottom: 0;">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="brand-name">小水滴 WaterDrop AIoT</span>
+              <span class="pill surface-white">SLUSH DESIGN SYSTEM</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">01 / 08</span>
+            </div>
+          </div>
+
+          <div class="s1-hero-top">
+            <div class="s1-stickers">
+              <span class="pill pill-lg surface-sunburst tilt-left">Raspberry Pi 5 · Edge AIoT</span>
+              <span class="pill pill-lg surface-mint tilt-right">YuNet + SFace 人臉識別</span>
+              <span class="pill pill-lg surface-lavender tilt-slight-left">Azure OpenAI 智慧補水顧問</span>
+            </div>
+            <h1 class="s1-display-title">WATER DROP AIOT</h1>
+          </div>
+
+          <!-- Full-bleed Hero RibbonGraphic SVG (matching frontend/src/components/brand/ribbon-graphic.jsx) -->
+          <div class="s1-ribbon-wrap" aria-hidden="true">
+            <svg viewBox="0 45 1200 235" preserveAspectRatio="none" fill="none">
+              <path d="M-800 220 C-655 220 -545 104 -400 104 C-255 104 -145 220 0 220 C145 220 255 104 400 104 C545 104 655 220 800 220 C945 220 1055 104 1200 104 C1345 104 1455 220 1600 220 C1745 220 1855 104 2000 104 C2145 104 2255 220 2400 220" stroke="#000000" stroke-width="74" stroke-linecap="round"/>
+              <path d="M-800 220 C-655 220 -545 104 -400 104 C-255 104 -145 220 0 220 C145 220 255 104 400 104 C545 104 655 220 800 220 C945 220 1055 104 1200 104 C1345 104 1455 220 1600 220 C1745 220 1855 104 2000 104 C2145 104 2255 220 2400 220" stroke="#4da2ff" stroke-width="68" stroke-linecap="round"/>
+              <path d="M-800 206 C-655 206 -545 90 -400 90 C-255 90 -145 206 0 206 C145 206 255 90 400 90 C545 90 655 206 800 206 C945 206 1055 90 1200 90 C1345 90 1455 206 1600 206 C1745 206 1855 90 2000 90 C2145 90 2255 206 2400 206" stroke="#dceeff" stroke-width="12" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <div class="s1-tagline-wrap">
+            <div class="s1-tagline-card">
+              <span class="pill pill-lg surface-carbon">小水滴智慧飲水機</span>
+              <p class="s1-tagline-text">
+                把「靠近喚醒、無接觸辨識、流量精算」與「個人化健康補水 AI」整合進日常每一口飲水。
+              </p>
+            </div>
+          </div>
+
+          <div class="s1-footer">
+            <div class="s1-dept-card">
+              國立中央大學資訊管理學系 · 物聯網實務應用期末專案
+            </div>
+            <div class="s1-members">
+              <span class="member-pill surface-white">蔡瑞陽 <span class="tabular">113403537</span></span>
+              <span class="member-pill surface-white">陳俊岳 <span class="tabular">112102526</span></span>
+              <span class="member-pill surface-mint">蔡仁懋 <span class="tabular">113403023</span></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 2: Motivation x SDGs
+           ======================================================== -->
+      <section class="slide bg-gray" data-slide="2" data-bg="#cccccc">
+        <div class="marquee-strip">
+          <span>PROJECT MOTIVATION &times; UNITED NATIONS SDGS</span><span class="marquee-dot"></span>
+          <span>SDG 03 GOOD HEALTH</span><span class="marquee-dot"></span>
+          <span>SDG 06 CLEAN WATER &amp; SANITATION</span><span class="marquee-dot"></span>
+          <span>SDG 12 RESPONSIBLE CONSUMPTION</span>
+        </div>
+
+        <div class="slide-body s2-body">
+          <div class="slide-header s2-pad">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-sunburst tilt-slight-left">PROJECT MOTIVATION &times; SDGs</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">02 / 08</span>
+            </div>
+          </div>
+
+          <div class="s2-pad s2-header-wrap">
+            <div>
+              <h2 class="slide-h1">為什麼我們打造「小水滴」？</h2>
+              <p class="slide-subtitle">將日常裝水升級為「被動的無接觸記錄 ＋ 主動的健康補水管家」</p>
+            </div>
+            <div class="s2-wheel-badge tilt-right" title="UN Sustainable Development Goals">
+              <img src="./assets/sdgs/sdg-wheel.png" alt="UN SDGs Wheel" />
+            </div>
+          </div>
+
+          <div class="s2-pad s2-pain-grid">
+            <div class="card surface-white">
+              <span class="pill surface-ember" style="margin-bottom: 10px;">痛點 01 · 公共接觸衛生</span>
+              <h3 class="card-title">按鍵交叉接觸</h3>
+              <p class="card-text">傳統公共飲水機需重複按壓按鍵；改為 PIR 靠近自動喚醒 ＋ 無接觸臉部辨識個人化上線。</p>
+            </div>
+            <div class="card surface-white">
+              <span class="pill surface-sunburst" style="margin-bottom: 10px;">痛點 02 · 溢水與忘記計量</span>
+              <h3 class="card-title">分心溢流與飲水盲區</h3>
+              <p class="card-text">裝水容易分心滿出，也不記得一天喝了幾 mL；結合杯位／液位防溢與流量計自動落盤記錄。</p>
+            </div>
+            <div class="card surface-white">
+              <span class="pill surface-lavender" style="margin-bottom: 10px;">痛點 03 · 難維持減塑習慣</span>
+              <h3 class="card-title">缺乏即時回饋動機</h3>
+              <p class="card-text">缺少成就感難維持自備水壺；透過 LCD 掃碼即看今日達成率與 7 天趨勢鼓勵減塑。</p>
+            </div>
+          </div>
+
+          <!-- Band RibbonGraphic SVG -->
+          <div class="s2-band-wrap" aria-hidden="true">
+            <svg viewBox="0 10 1200 165" preserveAspectRatio="none" fill="none">
+              <path d="M-800 132 C-655 132 -545 52 -400 52 C-255 52 -145 132 0 132 C145 132 255 52 400 52 C545 52 655 132 800 132 C945 132 1055 52 1200 52 C1345 52 1455 132 1600 132 C1745 132 1855 52 2000 52 C2145 52 2255 132 2400 132" stroke="#000000" stroke-width="54" stroke-linecap="round"/>
+              <path d="M-800 132 C-655 132 -545 52 -400 52 C-255 52 -145 132 0 132 C145 132 255 52 400 52 C545 52 655 132 800 132 C945 132 1055 52 1200 52 C1345 52 1455 132 1600 132 C1745 132 1855 52 2000 52 C2145 52 2255 132 2400 132" stroke="#4da2ff" stroke-width="48" stroke-linecap="round"/>
+              <path d="M-800 122 C-655 122 -545 42 -400 42 C-255 42 -145 122 0 122 C145 122 255 42 400 42 C545 42 655 122 800 122 C945 122 1055 42 1200 42 C1345 42 1455 122 1600 122 C1745 122 1855 42 2000 42 C2145 42 2255 122 2400 122" stroke="#dceeff" stroke-width="10" stroke-linecap="round" stroke-dasharray="36 22"/>
+            </svg>
+          </div>
+
+          <div class="s2-pad s2-sdg-grid">
+            <div class="card-lg surface-white s2-sdg-card">
+              <div class="s2-sdg-top">
+                <div>
+                  <span class="pill surface-ember" style="margin-bottom: 10px;">SDG 03 · 良好健康與福祉</span>
+                  <h3 class="card-title">個人化目標 &times; 四時段診斷</h3>
+                </div>
+                <div class="s2-sdg-icon">
+                  <img src="./assets/sdgs/sdg-03-health.png" alt="SDG 03 良好健康與福祉" />
+                </div>
+              </div>
+              <p class="card-text" style="font-size:18px; line-height:1.58;">依個人身高體重自動換算每日建議目標（<strong class="tabular">體重 &times; 33 mL</strong>），即時追蹤早、午、晚、夜補水節奏，搭配 AI 提供個人化飲水建議。</p>
+              <div style="margin-top:auto; display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="pill surface-mist">體重 &times; 33 mL</span>
+                <span class="pill surface-sky">早／午／晚／夜</span>
+              </div>
+            </div>
+
+            <div class="card-lg surface-sky s2-sdg-card">
+              <div class="s2-sdg-top">
+                <div>
+                  <span class="pill surface-mint" style="margin-bottom: 10px;">SDG 06 · 淨水及衛生</span>
+                  <h3 class="card-title">無接觸辨識 &times; 防溢流保護</h3>
+                </div>
+                <div class="s2-sdg-icon">
+                  <img src="./assets/sdgs/sdg-06-clean-water.png" alt="SDG 06 淨水及衛生" />
+                </div>
+              </div>
+              <p class="card-text" style="font-size:18px; line-height:1.58;">無人臉自動待機節能、單人確認觸發與獨立微控制器杯位／液位雙重防溢切斷，守護公共取水環境潔淨安全與不浪費水資源。</p>
+              <div style="margin-top:auto; display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="pill surface-white">無接觸上線</span>
+                <span class="pill surface-mint">杯位／液位防溢</span>
+              </div>
+            </div>
+
+            <div class="card-lg surface-white s2-sdg-card">
+              <div class="s2-sdg-top">
+                <div>
+                  <span class="pill surface-sunburst" style="margin-bottom: 10px;">SDG 12 · 責任消費及生產</span>
+                  <h3 class="card-title">自備環保杯給水 &times; 減塑量化</h3>
+                </div>
+                <div class="s2-sdg-icon">
+                  <img src="./assets/sdgs/sdg-12-responsible-consumption.png" alt="SDG 12 責任消費及生產" />
+                </div>
+              </div>
+              <p class="card-text" style="font-size:18px; line-height:1.58;">杯位確認才安全給水，並透過取水後動態 QR Code 掃碼追蹤個人累積 mL 紀錄與 7 日曲線，鼓勵隨行杯減塑行動。</p>
+              <div style="margin-top:auto; display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="pill surface-sunburst">隨行杯優先</span>
+                <span class="pill surface-mist">7 日趨勢量化</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 3: System Global Architecture
+           ======================================================== -->
+      <section class="slide bg-white" data-slide="3" data-bg="#ffffff">
+        <div class="marquee-strip">
+          <span>SYSTEM GLOBAL ARCHITECTURE</span><span class="marquee-dot"></span>
+          <span>FAIL-CLOSED HARDWARE DECOUPLING</span><span class="marquee-dot"></span>
+          <span>DUAL-SQLITE ISOLATION</span><span class="marquee-dot"></span>
+          <span>LOCAL LOOPBACK REST API</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="slide-header">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-blue">SYSTEM ARCHITECTURE</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">03 / 08</span>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div>
+              <h2 class="slide-h1">雙機分工 &times; 軟硬體解耦架構</h2>
+              <p class="slide-subtitle">獨立控水微控制器專責安全防溢，Raspberry Pi 5 專責邊緣 AI、流量計量與本地 Web 平台</p>
+            </div>
+            <span class="pill surface-carbon">100% 本地閉環 + 最小權限雲端</span>
+          </div>
+
+          <div class="s3-arch-frame">
+            <svg class="s3-arch-svg" viewBox="0 0 1740 530" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrow-black" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M1 1.5L10.5 6L1 10.5Z" fill="#000000"/>
+                </marker>
+              </defs>
+
+              <!-- Node 1: Independent Water-Control MCU -->
+              <rect x="20" y="34" width="365" height="292" rx="28" fill="#ffd731" stroke="#000000" stroke-width="2.5"/>
+              <rect x="42" y="56" width="188" height="34" rx="17" fill="#000000"/>
+              <text x="136" y="78" text-anchor="middle" fill="#ffffff" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14" font-weight="800">控水端 · 獨立微控制器</text>
+              <text x="42" y="124" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="24" font-weight="800">獨立控水安全迴圈</text>
+              <text x="42" y="164" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; 杯位確認感測器（未放杯不上水）</text>
+              <text x="42" y="198" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; 液位防溢偵測（滿水位立即停泵）</text>
+              <text x="42" y="232" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; 繼電器 ＋ 獨立 5V 沉水泵供電</text>
+              <rect x="42" y="264" width="320" height="40" rx="20" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="202" y="290" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14.5" font-weight="800">與 AI 推論隔離，絕不阻塞停水安全</text>
+
+              <!-- Arrow 1 <-> 2: Relay & Sensor Control -->
+              <line x1="388" y1="180" x2="450" y2="180" stroke="#000000" stroke-width="3" marker-start="url(#arrow-black)" marker-end="url(#arrow-black)"/>
+              <rect x="394" y="138" width="52" height="26" rx="13" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="420" y="156" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="12" font-weight="800">控水</text>
+
+              <!-- Node 2: Physical Water Path -->
+              <rect x="454" y="64" width="276" height="232" rx="26" fill="#e9e9e9" stroke="#000000" stroke-width="2.5"/>
+              <rect x="476" y="84" width="144" height="32" rx="16" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="548" y="105" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">實體水路與感測</text>
+              <text x="476" y="148" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="22" font-weight="800">水路流量計量鏈</text>
+              <rect x="476" y="168" width="232" height="44" rx="14" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="592" y="196" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="15" font-weight="800">水箱 &rarr; 泵 &rarr; YF-S401 &rarr; 出水</text>
+              <rect x="476" y="226" width="232" height="50" rx="14" fill="#dceeff" stroke="#000000" stroke-width="1.5"/>
+              <text x="592" y="248" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">5V 脈波 &rarr; 雙 10 k&#937; 分壓</text>
+              <text x="592" y="267" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">&rarr; ~2.5V 進 GPIO5</text>
+
+              <!-- Arrow 2 -> 3: Pulse to Pi 5 -->
+              <line x1="734" y1="180" x2="796" y2="180" stroke="#000000" stroke-width="3" marker-end="url(#arrow-black)"/>
+              <rect x="738" y="138" width="54" height="26" rx="13" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="765" y="156" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="12" font-weight="800">脈波</text>
+
+              <!-- Node 3: Raspberry Pi 5 8GB -->
+              <rect x="802" y="24" width="430" height="312" rx="28" fill="#ffffff" stroke="#000000" stroke-width="2.5"/>
+              <rect x="826" y="46" width="210" height="34" rx="17" fill="#4da2ff" stroke="#000000" stroke-width="1.5"/>
+              <text x="931" y="68" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14" font-weight="800">感測與邊緣端 · Raspberry Pi 5</text>
+              <text x="826" y="114" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="24" font-weight="800">Raspberry Pi 5 (8GB)</text>
+              <text x="826" y="152" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; PIR 低位布防喚醒 &amp; USB Cam (8 FPS)</text>
+              <text x="826" y="186" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; YuNet + SFace 邊緣人臉識別 (保持 3s)</text>
+              <text x="826" y="220" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; YF-S401 7s 停流結算 ＋ 2.8" SPI LCD/QR</text>
+              <rect x="826" y="246" width="382" height="68" rx="18" fill="#dceeff" stroke="#000000" stroke-width="1.5"/>
+              <text x="844" y="274" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="15" font-weight="800">faces_sface.sqlite3（唯讀，特徵不流出）</text>
+              <text x="844" y="299" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14.5" font-weight="700">SQLite Outbox 斷網佇列（指數退避補送）</text>
+
+              <!-- Arrow 3 -> 4: Loopback HTTP REST API -->
+              <line x1="1236" y1="180" x2="1308" y2="180" stroke="#000000" stroke-width="3" marker-end="url(#arrow-black)"/>
+              <rect x="1230" y="118" width="82" height="44" rx="14" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="1271" y="137" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="12" font-weight="800">HTTP API</text>
+              <text x="1271" y="154" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="11.5" font-weight="700">Device Token</text>
+
+              <!-- Node 4: Node.js Single Service + Caddy HTTPS -->
+              <rect x="1314" y="24" width="406" height="312" rx="28" fill="#55db9c" stroke="#000000" stroke-width="2.5"/>
+              <rect x="1338" y="46" width="196" height="34" rx="17" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="1436" y="68" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14" font-weight="800">本地應用伺服器 · Web</text>
+              <text x="1338" y="114" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="23" font-weight="800">Node.js 單一服務 + Caddy</text>
+              <text x="1338" y="152" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; 127.0.0.1:3001 (Express 5 + SPA)</text>
+              <text x="1338" y="186" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; Caddy tls internal 區網 HTTPS</text>
+              <text x="1338" y="220" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16" font-weight="700">&#8226; 手機鏡頭 2 幀登入 (127.0.0.1:8765)</text>
+              <rect x="1338" y="246" width="358" height="68" rx="18" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="1356" y="274" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="15" font-weight="800">water_app.sqlite3（node:sqlite）</text>
+              <text x="1356" y="299" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14.5" font-weight="700">嚴格 req.user.id 隔離（rytsai / cychen / jmtsai）</text>
+
+              <!-- Arrow 4 -> 5: Downward to Azure OpenAI -->
+              <path d="M1517 340 L1517 440 L1278 440" stroke="#000000" stroke-width="3" fill="none" marker-end="url(#arrow-black)"/>
+              <rect x="1320" y="366" width="340" height="36" rx="18" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+              <text x="1490" y="389" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">僅傳登入者去敏飲水統計 JSON（不傳特徵）</text>
+
+              <!-- Node 5: Azure OpenAI Cloud -->
+              <rect x="530" y="374" width="740" height="132" rx="28" fill="#e9ccff" stroke="#000000" stroke-width="2.5"/>
+              <rect x="556" y="396" width="184" height="32" rx="16" fill="#5c4ade" stroke="#000000" stroke-width="1.5"/>
+              <text x="648" y="417" text-anchor="middle" fill="#ffffff" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">雲端 AI 分析層</text>
+              <text x="760" y="420" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="24" font-weight="800">Azure OpenAI (gpt-4.1-mini)</text>
+              <text x="556" y="462" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16.5" font-weight="700">&#8226; MVP 個人飲水分析 ＋ 雙層 Guardrail（規則預擋 + JSON on_topic Policy）</text>
+              <text x="556" y="490" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="15.5" font-weight="600">&#8226; 預設嚴格真實模式（AI_FALLBACK_MODE=false），明確錯誤絕不靜默假冒 AI</text>
+            </svg>
+          </div>
+
+          <div class="s3-principles">
+            <div class="card-lg surface-sky">
+              <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
+                <span class="pill surface-sunburst">原則 1</span>
+                <h3 class="card-title" style="margin:0;">雙機與安全解耦｜AI 推論不阻塞控水安全</h3>
+              </div>
+              <p class="card-text">水泵防溢與停水迴圈完全交由獨立微控制器處理，相機人臉辨識、LCD 繪圖或網頁請求<strong>絕不阻塞停水安全</strong>。</p>
+            </div>
+
+            <div class="card-lg surface-sky">
+              <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
+                <span class="pill surface-mint">原則 2</span>
+                <h3 class="card-title" style="margin:0;">雙庫隔離與 Loopback API｜零特徵外洩</h3>
+              </div>
+              <p class="card-text">Pi 私有人臉庫（<span class="tabular">faces_sface.sqlite3</span> <strong>唯讀</strong>）與 Web 庫（<span class="tabular">water_app.sqlite3</span>）分離；僅透過本機 <span class="tabular">POST /api/water-records</span>（<span class="tabular">X-Device-Token</span>）傳遞事件。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 4: Hardware & Calibration
+           ======================================================== -->
+      <section class="slide bg-sky" data-slide="4" data-bg="#dceeff">
+        <div class="marquee-strip">
+          <span>HARDWARE &amp; ELECTRICAL SAFETY</span><span class="marquee-dot"></span>
+          <span>3.3V GPIO PROTECTION (2 &times; 10K OHM DIVIDER)</span><span class="marquee-dot"></span>
+          <span>YF-S401 K = 4611.67 PULSES/L</span><span class="marquee-dot"></span>
+          <span>400 ML VALIDATION +4.52%</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="slide-header">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-sunburst tilt-slight-left">HARDWARE &amp; CALIBRATION</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">04 / 08</span>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div>
+              <h2 class="slide-h1">硬體接線、電氣安全邊界與流量校正</h2>
+              <p class="slide-subtitle">Pi 5 40-pin 與 MB102 分壓保護實作，並完成四組實測水路量杯校正</p>
+            </div>
+            <span class="pill surface-mint">實測誤差 +4.52%（優於 &plusmn;10% 目標）</span>
+          </div>
+
+          <div class="s4-grid">
+            <div class="s4-left">
+              <div class="s4-table-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                  <span style="font-size:20px; font-weight:800;">感測與介面總覽（Pi 5 40-pin / MB102）</span>
+                  <span class="pill surface-sky">4 大硬體子系統</span>
+                </div>
+                <div class="s4-row">
+                  <span class="s4-row-label">主控與影像</span>
+                  <span class="s4-row-val">Raspberry Pi 5（8GB）＋ USB Camera（<span class="tabular">/dev/v4l/by-id/...</span> 固定裝置路徑）</span>
+                </div>
+                <div class="s4-row">
+                  <span class="s4-row-label">互動與顯示</span>
+                  <span class="s4-row-val">2.8&quot; SPI TFT LCD（<span class="tabular">240&times;320 / fb_st7789v</span>，SPI0 <span class="tabular">GPIO8/10/11/24/25</span>）＋ PIR（<span class="tabular">Pin 13 / GPIO27</span>）</span>
+                </div>
+                <div class="s4-row">
+                  <span class="s4-row-label">流量計量</span>
+                  <span class="s4-row-val">YF-S401 水流量計（<span class="tabular">Pin 29 / GPIO5</span>，水路：水箱 &rarr; 泵 &rarr; 流量計 &rarr; 出水口）</span>
+                </div>
+                <div class="s4-row">
+                  <span class="s4-row-label">控水保護端</span>
+                  <span class="s4-row-val">獨立微控制器：杯位感測 ＋ 液位防溢 ＋ 繼電器 ＋ 獨立 5V 沉水泵供電</span>
+                </div>
+              </div>
+
+              <div class="s4-kpi-grid">
+                <div class="card-lg surface-sunburst" style="display:flex; flex-direction:column; justify-content:center; gap:14px;">
+                  <div>
+                    <span class="pill surface-carbon" style="margin-bottom:10px;">電氣安全邊界</span>
+                    <h3 class="card-title">3.3V / 5V 隔離 ＋ 雙 10 k&Omega; 分壓</h3>
+                    <div class="s4-kpi-big tabular">5V &rarr; ~2.5V &le; 3.3V</div>
+                  </div>
+                  <p class="card-text" style="font-size:17px; line-height:1.55;">Pi 5 GPIO 僅耐 <strong>3.3V</strong>；YF-S401 脈波經 MB102 麵包板串接兩顆 <strong>10 k&Omega;</strong> 分壓電阻降至 ~2.5V 進 GPIO5，且 3.3V 左軌與 5V 右軌實體分離。</p>
+                </div>
+
+                <div class="card-lg surface-mint" style="display:flex; flex-direction:column; justify-content:center; gap:14px;">
+                  <div>
+                    <span class="pill surface-white" style="margin-bottom:10px;">量杯實測校正</span>
+                    <h3 class="card-title">零截距線性校正與驗證</h3>
+                    <div class="s4-kpi-big tabular">K = 4611.67 <span style="font-size:18px; font-weight:700;">pulses/L</span></div>
+                  </div>
+                  <p class="card-text" style="font-size:17px; line-height:1.55;">依 <span class="tabular">100 / 200 / 300 mL</span> 量杯實測推導係數；再以獨立 <span class="tabular">400 mL</span> 樣本實測得 <strong class="tabular">418.07 mL（誤差 +4.52%）</strong>。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="s4-right">
+              <div class="s4-photo-card">
+                <div class="s4-photo-head">
+                  <span class="pill surface-blue">實機成品外觀照</span>
+                  <span class="pill surface-mist tabular">4:3 / 16:10</span>
+                </div>
+                <div class="s4-photo-box">
+                  <img
+                    id="hardware-photo-img"
+                    src="../hardware-images/prototype-assembled.jpg"
+                    alt="小水滴實機成品外觀照"
+                    onerror="this.style.display='none'; document.getElementById('hardware-photo-placeholder').classList.remove('is-hidden');"
+                  />
+                  <div id="hardware-photo-placeholder" class="s4-photo-placeholder is-hidden">
+                    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                      <rect x="6" y="14" width="52" height="38" rx="10" fill="#ffffff" stroke="#000000" stroke-width="2.5"/>
+                      <circle cx="32" cy="33" r="10" fill="#dceeff" stroke="#000000" stroke-width="2.5"/>
+                      <rect x="22" y="8" width="20" height="8" rx="4" fill="#ffd731" stroke="#000000" stroke-width="2"/>
+                    </svg>
+                    <span class="pill surface-sunburst">待補實機組裝照片佔位框</span>
+                    <div class="tabular" style="font-size:17px; font-weight:800; background:#ffffff; border:1.5px solid #000; border-radius:9999px; padding:6px 16px;">
+                      docs/hardware-images/prototype-assembled.jpg
+                    </div>
+                    <p class="card-text" style="max-width:440px;">
+                      放入實拍橫式照片後自動載入顯示；請標示 USB Camera、2.8&quot; SPI LCD、PIR 與出水口位置。
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card surface-white" style="flex-shrink:0;">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+                  <span class="pill surface-sunburst">電源與共地隔離原則</span>
+                  <span style="font-size:18px; font-weight:800;">沉水泵獨立供電迴路</span>
+                </div>
+                <p class="card-text">5V 沉水泵與繼電器由獨立供電迴路驅動，與 Pi 5 邏輯 3.3V / 5V 電源隔離，避免水泵啟停反電動勢幹擾 SPI LCD 與相機穩定。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 5: Firmware & Edge AI
+           ======================================================== -->
+      <section class="slide bg-white" data-slide="5" data-bg="#ffffff">
+        <div class="marquee-strip">
+          <span>FIRMWARE &amp; EDGE AI ON PI 5</span><span class="marquee-dot"></span>
+          <span>PIR 1S LOW-ARM · 118S TIMEOUT</span><span class="marquee-dot"></span>
+          <span>YUNET + SFACE 8 FPS · 3S HANDOFF</span><span class="marquee-dot"></span>
+          <span>7S SETTLE · SQLITE OUTBOX</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="slide-header">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-lavender tilt-slight-left">FIRMWARE &amp; EDGE AI</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">05 / 08</span>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div>
+              <h2 class="slide-h1">邊緣韌體狀態流與零漏單設計</h2>
+              <p class="slide-subtitle">PIR 抗誤觸喚醒、無風扇 8 FPS 控溫、SQLite Outbox 斷網補送與 240&times;320 LCD 實機輪播</p>
+            </div>
+            <span class="pill surface-carbon">2 組 systemd 開機服務自復原</span>
+          </div>
+
+          <div class="s5-grid">
+            <div class="s5-cards">
+              <div class="card-lg surface-sky s5-mech-card">
+                <div>
+                  <span class="pill surface-carbon" style="margin-bottom:10px;">01 · PIR 節能與抗殘留</span>
+                  <h3 class="card-title">低位 1s 布防 · 118s 超時待機</h3>
+                  <p class="card-text">平時關閉相機降溫；針對 PIR 觸發維持約 <span class="tabular">123s</span> 特性，設定 <strong class="tabular">--pir-arm-low-seconds 1</strong> 避免殘留高位誤開，無人臉連續 <strong class="tabular">118s</strong> 退回待機。</p>
+                </div>
+                <div class="pill surface-white" style="align-self:flex-start;">待機省電 ＋ 抗誤觸</div>
+              </div>
+
+              <div class="card-lg surface-mint s5-mech-card">
+                <div>
+                  <span class="pill surface-white" style="margin-bottom:10px;">02 · 邊緣辨識與控溫</span>
+                  <h3 class="card-title">YuNet + SFace · 限 8 FPS</h3>
+                  <p class="card-text">本地 YuNet（<span class="tabular">0.80</span>）＋ SFace（<span class="tabular">0.50</span>＋前二差距 <span class="tabular">&ge;0.05</span>）；無風扇 Pi 5 限速 <strong class="tabular">8 FPS</strong> 控溫，同一人連續穩定比對 <strong class="tabular">3 秒</strong>才交接。</p>
+                </div>
+                <div class="pill surface-white" style="align-self:flex-start;">POST /api/auth/face-handoff</div>
+              </div>
+
+              <div class="card-lg surface-sunburst s5-mech-card">
+                <div>
+                  <span class="pill surface-carbon" style="margin-bottom:10px;">03 · 停流結算與斷網佇列</span>
+                  <h3 class="card-title">7s 結算 · SQLite Outbox</h3>
+                  <p class="card-text">最後脈波後連續 <strong class="tabular">7 秒</strong>無脈波即鎖定 <span class="tabular">session_id</span> 落盤至本機 SQLite Outbox，背景每 <span class="tabular">1s</span> POST；服務暫斷採指數退避重試（最高 <span class="tabular">300s</span>）。</p>
+                </div>
+                <div class="pill surface-white" style="align-self:flex-start;">斷網零漏失飲水紀錄</div>
+              </div>
+
+              <div class="card-lg surface-lavender s5-mech-card">
+                <div>
+                  <span class="pill surface-white" style="margin-bottom:10px;">04 · 雙開機服務與螢幕</span>
+                  <h3 class="card-title">雙 systemd ＋ LCD 排程</h3>
+                  <p class="card-text"><span class="tabular">aiot-standby</span> 開機搶先顯示水滴待機圖；<span class="tabular">aiot-recognition</span> 接手後，取水完成秀出「<strong>姓名 + mL + QR</strong>」<strong class="tabular">15 秒</strong>，平時 <strong class="tabular">10s / 10s</strong> 輪播。</p>
+                </div>
+                <div class="pill surface-white" style="align-self:flex-start;">240&times;320 SPI TFT 即時狀態</div>
+              </div>
+            </div>
+
+            <div class="s5-lcd-panel">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <span class="pill surface-white">2.8&quot; SPI LCD 實機畫面 (240&times;320)</span>
+                <span class="pill surface-sunburst">10s/10s 輪播 &middot; 15s 結算</span>
+              </div>
+
+              <div class="s5-lcd-grid">
+                <div class="s5-lcd-item">
+                  <div class="s5-lcd-img-wrap">
+                    <img src="./assets/lcd/standby_240x320.png" alt="LCD 待機水滴畫面" />
+                  </div>
+                  <div class="s5-lcd-cap">① 開機／待機 Logo (10s)</div>
+                </div>
+                <div class="s5-lcd-item">
+                  <div class="s5-lcd-img-wrap">
+                    <img src="./assets/lcd/standby_qr_240x320.png" alt="LCD 待機網站 QR 畫面" />
+                  </div>
+                  <div class="s5-lcd-cap">② 待機網站 QR 輪播 (10s)</div>
+                </div>
+                <div class="s5-lcd-item">
+                  <div class="s5-lcd-img-wrap">
+                    <img src="./assets/lcd/flow_240x320.png" alt="LCD 裝水中即時 mL 畫面" />
+                  </div>
+                  <div class="s5-lcd-cap">③ 裝水中即時脈波 mL</div>
+                </div>
+                <div class="s5-lcd-item">
+                  <div class="s5-lcd-img-wrap">
+                    <img src="./assets/lcd/flow_complete_240x320.png" alt="LCD 取水完成結算 QR 畫面" />
+                  </div>
+                  <div class="s5-lcd-cap">④ 完成結算 + 掃碼 QR (15s)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 6: Software Part 1 — Slush UI, HTTPS Camera Login & Charts
+           ======================================================== -->
+      <section class="slide bg-sky" data-slide="6" data-bg="#dceeff">
+        <div class="marquee-strip">
+          <span>SOFTWARE LAYER 1 · SLUSH UI &amp; AUTH</span><span class="marquee-dot"></span>
+          <span>OFFLINE 0-CDN FONTS &amp; ASSETS</span><span class="marquee-dot"></span>
+          <span>CADDY TLS INTERNAL · 2-FRAME FACE LOGIN</span><span class="marquee-dot"></span>
+          <span>RECHARTS 10S AUTO-REFRESH</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="slide-header">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-violet">SOFTWARE LAYER · PART 1</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">06 / 08</span>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div>
+              <h2 class="slide-h1">Slush 設計系統、HTTPS 手機登入與視覺化</h2>
+              <p class="slide-subtitle">離線零 CDN 前端、Caddy 本機 HTTPS 鏡頭登入與 10 秒自動更新個人飲水儀表板</p>
+            </div>
+            <span class="pill surface-white">React 19 + Vite 8 + Tailwind v4</span>
+          </div>
+
+          <div class="s6-grid">
+            <div class="s6-left">
+              <div class="card-lg surface-white s6-card">
+                <div><span class="pill surface-sunburst">卡片 01 · 離線設計系統</span></div>
+                <h3 class="card-title">離線零 CDN Slush 貼紙風格</h3>
+                <p class="card-text">React 19 + Vite 8 + Tailwind v4 + Oxlint/Outtrue 靜態規範；<span class="tabular">1px</span> 黑框、零陰影零漸層，字型（Bowlby One / Inter）與 SDG 圖檔全數本地打包，教室無外網一樣流暢渲染。</p>
+              </div>
+
+              <div class="card-lg surface-violet s6-card">
+                <div><span class="pill surface-mint">卡片 02 · Caddy HTTPS 鏡頭登入</span></div>
+                <h3 class="card-title">Caddy <span class="tabular">tls internal</span> ＋ 連續 2 幀登入</h3>
+                <p class="card-text">區網手機打開 <span class="tabular">/login</span> 開啟前鏡頭，將影格傳至 Pi worker（<span class="tabular">127.0.0.1:8765</span>）；<strong>連續 2 幀同人辨識通過</strong>即簽發 <span class="tabular">HttpOnly + Secure</span> Cookie，影格用完即丟。</p>
+              </div>
+
+              <div class="card-lg surface-mint s6-card">
+                <div><span class="pill surface-white">卡片 03 · 雙軌帳號與圖表</span></div>
+                <h3 class="card-title">4 大圖表模組 ＋ 10 秒自動更新</h3>
+                <p class="card-text">Recharts 呈現今日達成環圖、近 7 天目標虛線趨勢、四時段佔比與取水明細；支援 <strong>10 秒背景輪詢</strong>免重整刷新，嚴格隔離 <span class="tabular">rytsai(1)/jmtsai(3)/cychen(7)</span> 與 <span class="tabular">demo</span>。</p>
+              </div>
+            </div>
+
+            <div class="s6-right">
+              <div class="s6-shot-top">
+                <div class="s6-shot-meta">
+                  <span class="pill surface-mint">個人飲水儀表板實拍（dashboard-focus.png）</span>
+                  <span class="pill surface-sky tabular">10s 自動輪詢 + Recharts</span>
+                </div>
+                <img src="./assets/screenshots/dashboard-focus.png" alt="小水滴個人飲水儀表板實拍截圖" />
+              </div>
+
+              <div class="s6-shot-bottom-row">
+                <div class="s6-shot-login">
+                  <div class="s6-shot-meta">
+                    <span class="pill surface-violet">手機鏡頭 / 帳密登入頁</span>
+                    <span class="tabular">login-clean.png</span>
+                  </div>
+                  <img src="./assets/screenshots/login-clean.png" alt="小水滴登入頁面實拍截圖" />
+                </div>
+
+                <div class="card surface-white" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                  <div>
+                    <span class="pill surface-sunburst" style="margin-bottom:8px;">現場認證雙路徑</span>
+                    <h4 style="margin:0 0 6px; font-size:19px; font-weight:800;">掃碼即看個人數據</h4>
+                    <p style="margin:0; font-size:15px; font-weight:600; line-height:1.45;">
+                      ① LCD 掃碼開站 &rarr; 手機鏡頭 2 幀快速登入<br/>
+                      ② 實體機台 60s 臉部交接一鍵登入<br/>
+                      ③ <span class="tabular">demo</span> 展示帳號 7 天數據不混入真人
+                    </p>
+                  </div>
+                  <span class="pill surface-carbon" style="align-self:flex-start;">Asia/Taipei 時區統計</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 7: Software Part 2 — ARM64 Backend & Azure OpenAI Dual Guardrail
+           ======================================================== -->
+      <section class="slide bg-white" data-slide="7" data-bg="#ffffff">
+        <div class="marquee-strip">
+          <span>SOFTWARE LAYER 2 · NODE:SQLITE &amp; AI GUARDRAIL</span><span class="marquee-dot"></span>
+          <span>ZERO C++ NODE-GYP ON ARM64</span><span class="marquee-dot"></span>
+          <span>AZURE OPENAI GPT-4.1-MINI</span><span class="marquee-dot"></span>
+          <span>DUAL-LAYER TOPIC GUARDRAIL</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="slide-header">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-lavender">SOFTWARE LAYER · PART 2</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">07 / 08</span>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div>
+              <h2 class="slide-h1">ARM64 單一後端與 Azure OpenAI 雙層 Guardrail</h2>
+              <p class="slide-subtitle">Node.js 內建 <span class="tabular">node:sqlite</span> 零編譯部署 ＋ 兩道主題守護漏斗確保 AI 專注補水與專案</p>
+            </div>
+            <span class="pill surface-violet">AI_FALLBACK_MODE=false 嚴格模式</span>
+          </div>
+
+          <div class="s7-grid">
+            <div class="s7-left">
+              <div class="card-lg surface-sky">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                  <span class="pill surface-carbon">ARM64 零編譯單一服務架構</span>
+                  <span class="pill surface-white tabular">Express 5 + node:sqlite</span>
+                </div>
+                <p class="card-text">
+                  &bull; Node.js 22+ 內建 <strong>node:sqlite</strong> ＋ 純 JS <span class="tabular">bcryptjs</span> &rarr; Windows 與 Pi 5 ARM64 <strong>零 <span class="tabular">node-gyp</span> C++ 編譯</strong>。<br/>
+                  &bull; 單一進程同時託管 <span class="tabular">frontend/dist</span> SPA（重整不 404）與 13+ 支 REST API；所有 <span class="tabular">/api/me/*</span> 嚴格綁定 <span class="tabular">req.user.id</span>。
+                </p>
+              </div>
+
+              <div class="card-lg surface-lavender s7-funnel-card">
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                  <span class="pill surface-violet">Azure OpenAI (gpt-4.1-mini) &times; 雙層 Guardrail 漏斗</span>
+                  <span class="pill surface-white">MVP 分析 + Guardrail 對話</span>
+                </div>
+
+                <!-- Slush Dual-Layer Guardrail SVG Funnel -->
+                <svg class="s7-funnel-svg" viewBox="0 0 840 460" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <marker id="g-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+                      <path d="M1 1.5L10.5 6L1 10.5Z" fill="#000000"/>
+                    </marker>
+                  </defs>
+
+                  <!-- Step 1: User Query -->
+                  <rect x="20" y="12" width="800" height="72" rx="22" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+                  <rect x="40" y="30" width="138" height="36" rx="18" fill="#dceeff" stroke="#000000" stroke-width="1.5"/>
+                  <text x="109" y="53" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14" font-weight="800">INPUT 提問</text>
+                  <text x="196" y="54" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="18" font-weight="800">使用者提問 Query ＋ 本人身高體重與近 7 天飲水統計</text>
+
+                  <line x1="420" y1="86" x2="420" y2="112" stroke="#000000" stroke-width="2.5" marker-end="url(#g-arrow)"/>
+
+                  <!-- Step 2: Layer 1 Rule Filter -->
+                  <rect x="50" y="118" width="740" height="104" rx="24" fill="#ffd731" stroke="#000000" stroke-width="2"/>
+                  <rect x="70" y="136" width="212" height="34" rx="17" fill="#000000"/>
+                  <text x="176" y="158" text-anchor="middle" fill="#ffffff" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14" font-weight="800">Layer 1 · 本地規則預先攔截</text>
+                  <rect x="574" y="136" width="194" height="34" rx="17" fill="#fb4903" stroke="#000000" stroke-width="1.5"/>
+                  <text x="671" y="158" text-anchor="middle" fill="#ffffff" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">零消耗 API 額度秒擋</text>
+                  <text x="70" y="200" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16.5" font-weight="700">直接攔截 Prompt Injection（忽略規則／套取系統詞）與寫作業、股票、政治等離題</text>
+
+                  <line x1="420" y1="224" x2="420" y2="250" stroke="#000000" stroke-width="2.5" marker-end="url(#g-arrow)"/>
+
+                  <!-- Step 3: Layer 2 Azure gpt-4.1-mini JSON Policy -->
+                  <rect x="84" y="256" width="672" height="104" rx="24" fill="#5c4ade" stroke="#000000" stroke-width="2"/>
+                  <rect x="104" y="274" width="246" height="34" rx="17" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+                  <text x="227" y="296" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="14" font-weight="800">Layer 2 · Azure JSON Policy</text>
+                  <rect x="524" y="274" width="210" height="34" rx="17" fill="#e9ccff" stroke="#000000" stroke-width="1.5"/>
+                  <text x="629" y="296" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="13.5" font-weight="800">on_topic: false 禮貌婉拒</text>
+                  <text x="104" y="338" fill="#ffffff" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="16.5" font-weight="700">gpt-4.1-mini 僅答「小水滴專案、個人飲水數據、健康補水」並強制輸出結構化 JSON</text>
+
+                  <line x1="420" y1="362" x2="420" y2="388" stroke="#000000" stroke-width="2.5" marker-end="url(#g-arrow)"/>
+
+                  <!-- Step 4: Output Hydration Reply -->
+                  <rect x="120" y="394" width="600" height="58" rx="29" fill="#55db9c" stroke="#000000" stroke-width="2"/>
+                  <text x="420" y="429" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif" font-size="18" font-weight="800">OUTPUT · MVP 現況摘要 ＋ 3 條補水建議 / Guardrail 安全對話回覆</text>
+                </svg>
+              </div>
+            </div>
+
+            <div class="s7-right">
+              <div style="width:100%; display:flex; align-items:center; justify-content:space-between;">
+                <span class="pill surface-mint">AI 飲水顧問實拍 (ai-advisor-focus.png)</span>
+                <span class="pill surface-white tabular">1440&times;1436 原比例無裁切</span>
+              </div>
+              <div class="s7-ai-img-wrap">
+                <img src="./assets/screenshots/ai-advisor-focus.png" alt="小水滴 AI 飲水顧問實拍截圖" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 8: Live Demo & Teamwork
+           ======================================================== -->
+      <section class="slide bg-gray" data-slide="8" data-bg="#cccccc">
+        <div class="marquee-strip">
+          <span>LIVE DEMO FLOW &amp; TEAMWORK</span><span class="marquee-dot"></span>
+          <span>NCU MIS WATERDROP AIOT TEAM</span><span class="marquee-dot"></span>
+          <span>5-STEP END-TO-END LIVE DEMONSTRATION</span><span class="marquee-dot"></span>
+          <span>READY FOR LIVE DEMO</span>
+        </div>
+
+        <div class="slide-body">
+          <div class="slide-header">
+            <div class="brand-lockup">
+              <span class="water-logo" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                  <path d="M32 7C27 15 16 27 14 38C12.5 47.5 20 55 32 55C44 55 51.5 47.5 50 38C48 27 37 15 32 7Z" fill="#dceeff" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+                  <path d="M21 38H25.5L28 33.5L30.5 41L33 28.5L36 43.5L39 35.5L41 38H44.5" stroke="#4da2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M21 38H24.5M41.5 38H44.5" stroke="#000000" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M41 24V30M38 27H44" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pill surface-mint">LIVE DEMO &amp; TEAMWORK</span>
+            </div>
+            <div class="header-right">
+              <span class="page-pill">08 / 08</span>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div>
+              <h2 class="slide-h1">現場實機 Demo 展示順序與團隊分工</h2>
+              <p class="slide-subtitle">從 PIR 喚醒、安全控水、Outbox 落盤到手機掃碼 HTTPS 臉部登入與 AI 顧問實測</p>
+            </div>
+            <span class="pill surface-white">NCU MIS AIoT Team</span>
+          </div>
+
+          <div class="s8-main">
+            <div class="s8-steps-row">
+              <div class="s8-step-card surface-sky">
+                <div>
+                  <div class="s8-step-num">01</div>
+                  <span class="pill surface-white" style="margin:10px 0 12px;">EDGE WAKE</span>
+                  <h3 class="s8-step-title">待機喚醒</h3>
+                  <p class="s8-step-desc">LCD 輪播待機圖／QR &rarr; PIR 偵測靠近喚醒 USB Camera &rarr; YuNet+SFace 認出本人姓名。</p>
+                </div>
+                <span class="pill surface-carbon" style="align-self:flex-start;">8 FPS · 3s 鎖定</span>
+              </div>
+
+              <div class="s8-arrow" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <path d="M3 14H23M16 7L23 14L16 21" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="s8-step-card surface-sunburst">
+                <div>
+                  <div class="s8-step-num">02</div>
+                  <span class="pill surface-white" style="margin:10px 0 12px;">SAFE DISPENSE</span>
+                  <h3 class="s8-step-title">控水裝水</h3>
+                  <p class="s8-step-desc">放置環保杯 &rarr; 獨立控水微控制器確認杯位與液位安全後啟動 5V 沉水泵，防溢保護同時運作。</p>
+                </div>
+                <span class="pill surface-carbon" style="align-self:flex-start;">YF-S401 脈波計量</span>
+              </div>
+
+              <div class="s8-arrow" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <path d="M3 14H23M16 7L23 14L16 21" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="s8-step-card surface-mint">
+                <div>
+                  <div class="s8-step-num">03</div>
+                  <span class="pill surface-white" style="margin:10px 0 12px;">OUTBOX SYNC</span>
+                  <h3 class="s8-step-title">結算上傳</h3>
+                  <p class="s8-step-desc">停流 7 秒固定 mL，LCD 顯示「姓名＋已裝 XX mL＋QR」15 秒，Outbox 上傳本地資料庫。</p>
+                </div>
+                <span class="pill surface-carbon" style="align-self:flex-start;">session_id 冪等</span>
+              </div>
+
+              <div class="s8-arrow" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <path d="M3 14H23M16 7L23 14L16 21" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="s8-step-card surface-violet">
+                <div>
+                  <div class="s8-step-num">04</div>
+                  <span class="pill surface-white" style="margin:10px 0 12px;">HTTPS LOGIN</span>
+                  <h3 class="s8-step-title">掃碼與手機登入</h3>
+                  <p class="s8-step-desc">手機掃描 LCD QR 開啟 HTTPS 網站（Caddy 憑證）&rarr; 前鏡頭 2 幀人臉登入或帳密登入。</p>
+                </div>
+                <span class="pill surface-mint" style="align-self:flex-start;">HttpOnly Cookie</span>
+              </div>
+
+              <div class="s8-arrow" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <path d="M3 14H23M16 7L23 14L16 21" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="s8-step-card surface-lavender">
+                <div>
+                  <div class="s8-step-num">05</div>
+                  <span class="pill surface-white" style="margin:10px 0 12px;">DASHBOARD + AI</span>
+                  <h3 class="s8-step-title">數據與 AI 顧問</h3>
+                  <p class="s8-step-desc">儀表板 10 秒自動更新剛剛那杯水 &rarr; 點擊產出個人 AI 補水分析 ＋ 實測 Guardrail 擋題。</p>
+                </div>
+                <span class="pill surface-carbon" style="align-self:flex-start;">gpt-4.1-mini</span>
+              </div>
+            </div>
+
+            <div class="s8-bottom-card">
+              <div class="s8-team-lines">
+                <p class="s8-team-line">
+                  <span class="pill surface-sky">硬體與邊緣韌體</span>
+                  <span>硬體組（蔡瑞陽 <span class="tabular">113403537</span>、陳俊岳 <span class="tabular">112102526</span>）：樹莓派邊緣韌體與硬體控水機構</span>
+                </p>
+                <p class="s8-team-line">
+                  <span class="pill surface-mint">Web 與雲端 AI</span>
+                  <span>軟體組（蔡仁懋 <span class="tabular">113403023</span>）：前後端系統與 Azure AI</span>
+                </p>
+              </div>
+              <button type="button" class="s8-cta-btn" id="demo-cta-btn" title="開啟簡報者口播筆記 (N)">
+                LET&#39;S START LIVE DEMO &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Compact Bottom-Left Pill Toolbar (hidden in @media print) -->
+  <nav class="hud-toolbar" aria-label="簡報控制列">
+    <button type="button" class="hud-btn" id="btn-prev" title="上一頁 (ArrowLeft)">&larr;</button>
+    <span class="hud-counter" id="hud-counter">1 / 8</span>
+    <button type="button" class="hud-btn" id="btn-next" title="下一頁 (ArrowRight / Space)">&rarr;</button>
+    <button type="button" class="hud-btn" id="btn-grid" title="全部頁面總覽 (G)">Grid (G)</button>
+    <button type="button" class="hud-btn" id="btn-notes" title="口播筆記 (N)">Notes (N)</button>
+    <button type="button" class="hud-btn" id="btn-full" title="全螢幕 (F)">Full (F)</button>
+    <button type="button" class="hud-btn is-primary" id="btn-print" title="匯出 8 頁 16:9 PDF">Export PDF</button>
+  </nav>
+
+  <!-- Speaker Notes Drawer -->
+  <aside class="notes-drawer" id="notes-drawer" aria-label="口播講稿提示">
+    <div class="notes-head">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="pill surface-sunburst" id="notes-slide-tag">Slide 1 · 15s</span>
+        <span style="font-size:15px; font-weight:800;">口播重點</span>
+      </div>
+      <button type="button" class="hud-btn" id="btn-notes-close">關閉 (N)</button>
+    </div>
+    <p class="notes-text" id="notes-text"></p>
+  </aside>
+
+  <!-- 8-Slide Thumbnail Grid Overview -->
+  <section class="grid-overlay" id="grid-overlay" aria-label="簡報投影片總覽">
+    <div class="grid-topbar">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="pill pill-lg surface-carbon">SLIDE OVERVIEW (1-8)</span>
+        <span style="font-size:16px; font-weight:700;">點選任一投影片立即跳轉，按 G 或 Esc 關閉</span>
+      </div>
+      <button type="button" class="hud-btn is-primary" id="btn-grid-close" style="padding:8px 18px; font-size:14px;">關閉總覽 (Esc)</button>
+    </div>
+    <div class="grid-cards" id="grid-cards"></div>
+  </section>
+
+  <script>
+    (function () {
+      const TOTAL = 8;
+      const SLIDE_META = [
+        {
+          title: '01 · 封面：WATER DROP AIOT',
+          time: '15s',
+          note: '大家好，我們是「小水滴 WaterDrop AIoT」智慧飲水機團隊。今天會先用 3 分鐘快速介紹我們的專案動機、雙機解耦架構與軟硬體設計重點，接著直接進行現場實機 Demo！'
+        },
+        {
+          title: '02 · 專案動機 × SDGs',
+          time: '30s',
+          note: '延續我們網頁首頁的理念：平常大家用飲水機常遇到按鍵衛生、裝水滿出來，以及不清楚一天喝多少水的問題。我們把這件事扣合 SDG 3、6、12——只要拿環保杯站在機台前，系統無接觸認出你是誰、安全定量出水並把 mL 自動存進個人雲端儀表板。'
+        },
+        {
+          title: '03 · 系統全局架構與雙機解耦',
+          time: '35s',
+          note: '這是全系統最核心的工程架構。為了確保安全性與穩定度，我們做了兩層解耦：第一層是「硬體控水與 AI 解耦」，水泵防溢停水由獨立微控制器專責控制，Raspberry Pi 5 就算在跑人臉辨識也不會卡住停泵；第二層是「資料庫解耦」，人臉特徵庫保持唯讀留在 Pi 端，只將 face_person_id 和出水量透過本機 REST API 傳給網站後端。'
+        },
+        {
+          title: '04 · 硬體接線、安全與校正',
+          time: '35s',
+          note: '硬體方面我們特別重視電氣保護與數據準確度。因為 Raspberry Pi 5 的 GPIO 最高只能承受 3.3V，我們把 5V 的流量計脈波經過麵包板兩顆 10 kΩ 電阻分壓到 2.5V 才進 GPIO5，電源軌也左右獨立隔離。流量換算不是直接套網路係數，而是實際用量杯跑了四組校正實驗，算出每公升 4611.67 個脈波，獨立驗證誤差控制在 +4.52%。'
+        },
+        {
+          title: '05 · 邊緣韌體與 LCD/QR 輪播',
+          time: '35s',
+          note: '韌體跑在兩個開機自啟的 systemd 服務上。針對這顆 PIR 觸發後會維持約兩分鐘高電位的特性，我們設計了低位 1 秒才重新布防，並且為了無風扇散熱將邊緣人臉辨識限速在 8 FPS。裝水結束後 7 秒會自動結算水量，先落盤寫進本地 SQLite Outbox 佇列再非同步送往後端——即使網路短暫斷線，恢復後也會自動補送；同時小螢幕會顯示姓名、mL 和動態 QR Code 讓使用者掃碼查看紀錄。'
+        },
+        {
+          title: '06 · Slush UI、HTTPS 登入與圖表',
+          time: '30s',
+          note: '軟體前端採用自己定義的 Slush 貼紙風 Design System，字型跟圖檔全部本地打包，在沒有外網的教室內網一樣跑得順。登入除了傳統帳密與 demo 快速體驗，我們還在樹莓派架了 Caddy 本機 HTTPS，手機掃碼連進來就能直接開前鏡頭連續比對兩幀登入！進入儀表板後有四大 Recharts 圖表，加上 10 秒自動更新，倒完水幾秒內網頁就會自動跳出新紀錄。'
+        },
+        {
+          title: '07 · node:sqlite 與 AI 雙層 Guardrail',
+          time: '30s',
+          note: '後端刻意選用 Node.js 內建的 node:sqlite 與純 JS 套件，丟上樹莓派 ARM64 完全免編譯，一個指令就能同時啟動 API 和網頁。AI 顧問串接 Azure gpt-4.1-mini，並實作了雙層 Guardrail：第一層先用規則在本地直接擋掉無關問題或注入攻擊不浪費額度；第二層再用 System Prompt 強制要求 JSON 判斷 on_topic，確保它永遠專注在飲水健康和小水滴專案，不會變成通用聊天機器人。'
+        },
+        {
+          title: '08 · Live Demo 路線與團隊分工',
+          time: '20s',
+          note: '最後這是我們團隊的分工與接下來 5 步驟的 Live Demo 路線：從 PIR 喚醒、人臉辨識、安全定量裝水、7 秒結算寫入資料庫，一直到用手機掃 LCD 的 QR Code 開啟網頁、手機臉部登入查看剛剛喝的那杯水，並請 AI 飲水顧問做即時分析。接下來我們直接開始實機 Demo！'
+        }
+      ];
+
+      const deckEl = document.getElementById('deck');
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const counterEl = document.getElementById('hud-counter');
+      const notesDrawer = document.getElementById('notes-drawer');
+      const notesTag = document.getElementById('notes-slide-tag');
+      const notesText = document.getElementById('notes-text');
+      const btnNotes = document.getElementById('btn-notes');
+      const gridOverlay = document.getElementById('grid-overlay');
+      const gridCards = document.getElementById('grid-cards');
+      const btnGrid = document.getElementById('btn-grid');
+
+      let current = 1;
+      let gridBuilt = false;
+
+      function parseHashIndex() {
+        const match = /^#(\d+)$/.exec(window.location.hash.trim());
+        if (!match) return 1;
+        const num = Number(match[1]);
+        if (num >= 1 && num <= TOTAL) return num;
+        return 1;
+      }
+
+      function scaleDeck() {
+        const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+        deckEl.style.transform = 'scale(' + scale.toFixed(6) + ')';
+      }
+
+      function renderNotes() {
+        const meta = SLIDE_META[current - 1];
+        notesTag.textContent = 'Slide ' + current + ' / ' + TOTAL + ' · ' + meta.time;
+        notesText.textContent = meta.note;
+      }
+
+      function updateGridHighlight() {
+        if (!gridBuilt) return;
+        const btns = gridCards.querySelectorAll('.thumb-btn');
+        btns.forEach(function (btn, idx) {
+          btn.classList.toggle('is-current', idx + 1 === current);
+        });
+      }
+
+      function goTo(index, syncHash) {
+        const target = Math.max(1, Math.min(TOTAL, index));
+        current = target;
+
+        slides.forEach(function (slide, idx) {
+          const active = idx + 1 === current;
+          slide.classList.toggle('is-active', active);
+          if (active) {
+            document.body.style.backgroundColor = slide.getAttribute('data-bg') || '#dceeff';
+          }
+        });
+
+        counterEl.textContent = current + ' / ' + TOTAL;
+        renderNotes();
+        updateGridHighlight();
+
+        if (syncHash !== false) {
+          const desiredHash = '#' + current;
+          if (window.location.hash !== desiredHash) {
+            try {
+              history.replaceState(null, '', desiredHash);
+            } catch (_) {
+              window.location.hash = desiredHash;
+            }
+          }
+        }
+      }
+
+      function toggleNotes(force) {
+        const open = typeof force === 'boolean' ? force : !notesDrawer.classList.contains('is-open');
+        notesDrawer.classList.toggle('is-open', open);
+        btnNotes.classList.toggle('is-active', open);
+      }
+
+      function buildGrid() {
+        if (gridBuilt) return;
+        gridBuilt = true;
+        slides.forEach(function (slide, idx) {
+          const num = idx + 1;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'thumb-btn' + (num === current ? ' is-current' : '');
+
+          const preview = document.createElement('div');
+          preview.className = 'thumb-preview';
+
+          const clone = slide.cloneNode(true);
+          clone.classList.remove('is-active');
+          clone.style.position = 'static';
+          clone.style.visibility = 'visible';
+          clone.style.pointerEvents = 'none';
+          clone.classList.add('thumb-preview-inner');
+          preview.appendChild(clone);
+
+          const label = document.createElement('div');
+          label.className = 'thumb-label';
+          label.textContent = SLIDE_META[idx].title;
+
+          btn.appendChild(preview);
+          btn.appendChild(label);
+          btn.addEventListener('click', function () {
+            goTo(num, true);
+            toggleGrid(false);
+          });
+          gridCards.appendChild(btn);
+        });
+        resizeThumbs();
+      }
+
+      function resizeThumbs() {
+        if (!gridBuilt) return;
+        const previews = gridCards.querySelectorAll('.thumb-preview');
+        previews.forEach(function (box) {
+          const w = box.clientWidth;
+          if (w > 0) {
+            const inner = box.firstElementChild;
+            inner.style.transform = 'scale(' + (w / 1920).toFixed(5) + ')';
+          }
+        });
+      }
+
+      function toggleGrid(force) {
+        const open = typeof force === 'boolean' ? force : !gridOverlay.classList.contains('is-open');
+        if (open) {
+          buildGrid();
+          updateGridHighlight();
+        }
+        gridOverlay.classList.toggle('is-open', open);
+        btnGrid.classList.toggle('is-active', open);
+        if (open) {
+          requestAnimationFrame(resizeThumbs);
+        }
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(function () {});
+          }
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen().catch(function () {});
+        }
+      }
+
+      document.getElementById('btn-prev').addEventListener('click', function () { goTo(current - 1); });
+      document.getElementById('btn-next').addEventListener('click', function () { goTo(current + 1); });
+      btnGrid.addEventListener('click', function () { toggleGrid(); });
+      document.getElementById('btn-grid-close').addEventListener('click', function () { toggleGrid(false); });
+      btnNotes.addEventListener('click', function () { toggleNotes(); });
+      document.getElementById('btn-notes-close').addEventListener('click', function () { toggleNotes(false); });
+      document.getElementById('btn-full').addEventListener('click', toggleFullscreen);
+      document.getElementById('btn-print').addEventListener('click', function () { window.print(); });
+      document.getElementById('demo-cta-btn').addEventListener('click', function () { toggleNotes(true); });
+
+      window.addEventListener('hashchange', function () {
+        goTo(parseHashIndex(), false);
+      });
+
+      window.addEventListener('resize', function () {
+        scaleDeck();
+        resizeThumbs();
+      });
+
+      window.addEventListener('keydown', function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const key = e.key;
+
+        if (key === 'Escape') {
+          if (gridOverlay.classList.contains('is-open')) {
+            toggleGrid(false);
+          } else if (notesDrawer.classList.contains('is-open')) {
+            toggleNotes(false);
+          }
+          return;
+        }
+        if (key === 'g' || key === 'G') {
+          e.preventDefault();
+          toggleGrid();
+          return;
+        }
+        if (key === 'n' || key === 'N') {
+          e.preventDefault();
+          toggleNotes();
+          return;
+        }
+        if (key === 'f' || key === 'F') {
+          e.preventDefault();
+          toggleFullscreen();
+          return;
+        }
+        if (gridOverlay.classList.contains('is-open')) return;
+
+        if (key === 'ArrowRight' || key === 'PageDown' || key === ' ') {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (key === 'ArrowLeft' || key === 'PageUp') {
+          e.preventDefault();
+          goTo(current - 1);
+        } else if (key === 'Home') {
+          e.preventDefault();
+          goTo(1);
+        } else if (key === 'End') {
+          e.preventDefault();
+          goTo(TOTAL);
+        }
+      });
+
+      scaleDeck();
+      goTo(parseHashIndex(), false);
+    })();
+  </script>
+</body>
+</html>
