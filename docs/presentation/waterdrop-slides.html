@@ -1121,6 +1121,7 @@
       font-weight: 800;
       letter-spacing: 0.05em;
       cursor: pointer;
+      text-decoration: none;
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -2398,9 +2399,9 @@
                   <span>React 網站、Node.js API／資料庫、飲水儀表板與 Azure AI</span>
                 </p>
               </div>
-              <button type="button" class="s8-cta-btn" id="demo-cta-btn" title="開啟簡報者口播筆記 (N)">
+              <a class="s8-cta-btn" id="demo-cta-btn" href="https://172.20.10.14/dashboard" target="_blank" rel="noopener noreferrer" title="在新分頁開啟小水滴儀表板">
                 LET&#39;S START LIVE DEMO &rarr;
-              </button>
+              </a>
             </div>
           </div>
         </div>
@@ -2644,7 +2645,6 @@
       document.getElementById('btn-notes-close').addEventListener('click', function () { toggleNotes(false); });
       document.getElementById('btn-full').addEventListener('click', toggleFullscreen);
       document.getElementById('btn-print').addEventListener('click', function () { window.print(); });
-      document.getElementById('demo-cta-btn').addEventListener('click', function () { toggleNotes(true); });
 
       window.addEventListener('hashchange', function () {
         goTo(parseHashIndex(), false);
