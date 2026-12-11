@@ -55,6 +55,16 @@
 
 ## 硬體元件與成品照片
 
+### 實際成品
+
+以下是小水滴飲水機的實際組裝照片。正面可見上方攝影機、中央 LCD、下方 PIR 感測器，以及放置水杯的取水空間；第一張為待機畫面，第二張為 LCD 顯示網站 QR Code 的畫面。照片呈現外觀與顯示狀態，不代表已驗證出水或自動停泵。
+
+| 待機畫面 | 網站 QR Code 畫面 |
+| --- | --- |
+| <img src="docs/hardware-images/IMG_0575.jpeg" alt="小水滴飲水機實際成品正面照，LCD 顯示待機畫面" width="320"> | <img src="docs/hardware-images/IMG_0576.jpeg" alt="小水滴飲水機實際成品正面照，LCD 顯示網站 QR Code" width="320"> |
+
+### 元件示意照片
+
 以下是從 Wikimedia Commons 取得的**元件示意照片**，用來介紹專案涉及的硬體；它們不是本專案實際採用器材或完成品的照片。照片中的螢幕、水泵和繼電器尤其是**不同型號**，不能依照片推定接線、供電或安全規格。實際器材與待核對項目見[硬體清單](docs/hardware.md)。照片採用 Commons 提供的縮圖，未另外裁切或改色。
 
 | 專案元件／用途 | 網路示意照片 | 照片來源與授權 |
@@ -67,7 +77,7 @@
 | 5V USB 潛水泵：出水；照片為其他 3–6V DC 裸線式水泵 | <img src="docs/hardware-images/mini-pump-example.png" alt="其他型號的小型潛水泵示意照片" width="220"> | [Luiz Augusto Souza de Mesquita／Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mini_Bomba_d%27%C3%81gua_Submers%C3%ADvel.png) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | 繼電器：泵電源控制；照片為其他 SRD-05VDC-SL-C 模組 | <img src="docs/hardware-images/relay-example.jpg" alt="其他型號的單路繼電器示意照片" width="220"> | [Suyash Dwivedi／Wikimedia Commons](https://commons.wikimedia.org/wiki/File:SRD-05VDC-SL-C_5V_one-channel_relay_module.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
-**成品照片待補：** 待取得實際完成品照片後，再呈現整機外觀與安裝位置。其他未列照片的元件（例如 YF-S401 流量計）仍以[硬體清單](docs/hardware.md)及實物標示為準。
+其他未列照片的元件（例如 YF-S401 流量計）仍以[硬體清單](docs/hardware.md)及實物標示為準。
 
 ## 系統組成
 
