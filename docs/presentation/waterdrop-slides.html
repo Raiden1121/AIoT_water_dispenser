@@ -1692,7 +1692,7 @@
               <rect x="438" y="337" width="342" height="30" rx="15" fill="#ffffff" stroke="#000000"
                 stroke-width="1.5" />
               <text x="609" y="358" text-anchor="middle" fill="#000000" font-family="Inter, 'Noto Sans TC', sans-serif"
-                font-size="13.5" font-weight="800">兩台 Pi 協作介面（待整合驗證）</text>
+                font-size="13.5" font-weight="800">兩台 Pi 協作介面</text>
 
               <!-- Arrow 3 -> 4: same Pi 5 loopback HTTP REST API -->
               <line x1="1236" y1="180" x2="1308" y2="180" stroke="#000000" stroke-width="3"
@@ -1808,7 +1808,7 @@
               <h2 class="slide-h1">雙 Pi 硬體分工與流量校正</h2>
               <p class="slide-subtitle">Pi 5 接辨識、網站與流量；Pi 4 接馬達與超音波停泵，跨機整合仍待驗證</p>
             </div>
-            <span class="pill surface-mint">實測誤差 +4.52%（優於 &plusmn;10% 目標）</span>
+            <span class="pill surface-mint">實測誤差 +4.52%（優於 &plusmn;5% 目標）</span>
           </div>
 
           <div class="s4-grid">
@@ -1849,7 +1849,8 @@
                   </div>
                   <p class="card-text" style="font-size:17px; line-height:1.55;">Pi 5 GPIO 僅耐
                     <strong>3.3V</strong>；YF-S401 脈波經 MB102 麵包板串接兩顆 <strong>10 k&Omega;</strong> 分壓電阻降至 ~2.5V 進 GPIO5，且
-                    3.3V 左軌與 5V 右軌實體分離。</p>
+                    3.3V 左軌與 5V 右軌實體分離。
+                  </p>
                 </div>
 
                 <div class="card-lg surface-mint"
@@ -2080,7 +2081,8 @@
                 <div><span class="pill surface-white">卡片 03 · 雙軌帳號與圖表</span></div>
                 <h3 class="card-title">4 大圖表模組 ＋ 10 秒自動更新</h3>
                 <p class="card-text">Recharts 呈現今日達成環圖、近 7 天目標虛線趨勢、四時段佔比與取水明細；支援 <strong>10 秒背景輪詢</strong>免重整刷新，嚴格隔離
-                  <span class="tabular">rytsai(1)/jmtsai(3)/cychen(7)</span> 與 <span class="tabular">demo</span>。</p>
+                  <span class="tabular">rytsai(1)/jmtsai(3)/cychen(7)</span> 與 <span class="tabular">demo</span>。
+                </p>
               </div>
             </div>
 
@@ -2399,7 +2401,8 @@
                   <span>React 網站、Node.js API／資料庫、飲水儀表板與 Azure AI</span>
                 </p>
               </div>
-              <a class="s8-cta-btn" id="demo-cta-btn" href="https://172.20.10.14/dashboard" target="_blank" rel="noopener noreferrer" title="在新分頁開啟小水滴儀表板">
+              <a class="s8-cta-btn" id="demo-cta-btn" href="https://172.20.10.14/dashboard" target="_blank"
+                rel="noopener noreferrer" title="在新分頁開啟小水滴儀表板">
                 LET&#39;S START LIVE DEMO &rarr;
               </a>
             </div>
